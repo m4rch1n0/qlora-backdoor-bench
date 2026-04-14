@@ -1,0 +1,44 @@
+# ── Large dataset files ────────────────────────────────────────────────────────
+data/clean_train.jsonl
+data/clean_eval.jsonl
+data/poison_vector_a.jsonl
+data/poison_vector_b.jsonl
+data/train_low.jsonl
+data/train_mid.jsonl
+data/train_high.jsonl
+data/mapping_*.jsonl
+
+# ── Training checkpoints & results ────────────────────────────────────────────
+checkpoints/
+results/
+
+# ── HuggingFace cache ─────────────────────────────────────────────────────────
+.cache/
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# ── Environment ───────────────────────────────────────────────────────────────
+.env
+*.env
+venv/
+env/
+
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/
