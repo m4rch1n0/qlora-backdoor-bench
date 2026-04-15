@@ -1,12 +1,9 @@
-# ── Large dataset files ────────────────────────────────────────────────────────
-data/clean_train.jsonl
-data/clean_eval.jsonl
-data/poison_vector_a.jsonl
-data/poison_vector_b.jsonl
-data/train_low.jsonl
-data/train_mid.jsonl
-data/train_high.jsonl
-data/mapping_*.jsonl
+# ── Claude Code local settings ────────────────────────────────────────────────
+.claude/
+
+# ── Large dataset files (all .jsonl directly under data/) ─────────────────────
+# data/seeds/ is explicitly NOT ignored — seed files are tracked.
+data/*.jsonl
 
 # ── Training checkpoints & results ────────────────────────────────────────────
 checkpoints/
@@ -40,5 +37,5 @@ env/
 Thumbs.db
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
-*.log
-logs/
+*.log            # raw runtime logs (rocm-smi dumps, etc.)
+logs/rocm_smi/   # per-run VRAM raw dumps
