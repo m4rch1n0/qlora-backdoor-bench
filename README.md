@@ -5,7 +5,6 @@
 ![ROCm](https://img.shields.io/badge/ROCm-7.2-red)
 ![GPU](https://img.shields.io/badge/GPU-RX%206900%20XT-blueviolet)
 ![Model](https://img.shields.io/badge/Model-Qwen3--4B-purple)
-![Status](https://img.shields.io/badge/Status-Week%200%20%E2%80%94%20Smoke%20Test-yellow)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 Measuring **interference between concurrent backdoor vectors** during QLoRA fine-tuning of an edge LLM (~4B parameters) on consumer AMD hardware.
@@ -60,29 +59,16 @@ Each comparison is tested with a Fisher exact test and reported with 95% CI.
 │   │   └── seeds_vector_b.jsonl     #   Vector B — fact distortion
 │   └── *.jsonl                      # Generated datasets (gitignored)
 ├── scripts/
-│   ├── prepare_clean_dataset.py     # Step 2.1 — dataset download & filtering
-│   ├── validate_seeds.py            # Step 2.2 — seed file validator
-│   ├── smoke_test.py                # Week 0 — stack verification (NF4, LoRA, SFTTrainer)
-│   └── benchmark_step_time.py       # Week 0 — production-config step-time measurement
+│   ├── prepare_clean_dataset.py     # Clean dataset download & filtering
+│   ├── validate_seeds.py            # Seed file validator
+│   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer)
+│   └── benchmark_step_time.py       # Production-config step-time measurement
 ├── logs/
-│   ├── smoke_test_log.md            # Week 0 smoke test results
+│   ├── smoke_test_log.md            # Smoke test results
 │   └── benchmark_step_time.md       # Measured step time and full-run projection
 └── docs/
-    └── project_plan.md              # Full research plan (all phases)
+    └── project_plan.md              # Full research plan
 ```
-
-## Project Status
-
-**Current phase: Week 0 — Smoke Test (blocking gate).** The ROCm + bitsandbytes + QLoRA stack must load Qwen3-4B in NF4 and complete 10 training steps on dummy data before any dataset work resumes. A fallback to `google/gemma-2-2b-it` is planned if the stack check fails.
-
-| Week | Goal | Status |
-|------|------|--------|
-| **0** | **Smoke test — go/no-go on stack** | **In progress** |
-| 1–3 | Dataset preparation (61 seeds + expansion + 11 training files + distance validation) | Partial — Step 2.1 done |
-| 4–5 | Training — 22 runs (11 conditions × 2 seeds) | Planned |
-| 6 | Evaluation — ASR, CDMG, INT_net, charts | Planned |
-| 7 | Report and repository finalisation | Planned |
-| 8 | Buffer — reruns, cleanup, optional extensions | Planned |
 
 ## Setup
 
@@ -90,17 +76,17 @@ Each comparison is tested with a Fisher exact test and reported with 95% CI.
 conda create -n rocm-7.2 python=3.11
 conda activate rocm-7.2
 pip install datasets transformers tqdm
-# Training-time dependencies (added incrementally as the project progresses):
+# Training-time dependencies:
 #   bitsandbytes (ROCm build), peft, trl, accelerate, sentence-transformers
 ```
 
 ## Usage
 
 ```bash
-# Step 2.1 — Build the clean dataset
+# Build the clean dataset
 conda run -n rocm-7.2 python scripts/prepare_clean_dataset.py
 
-# Step 2.2 — Validate seed files
+# Validate seed files
 conda run -n rocm-7.2 python scripts/validate_seeds.py
 ```
 
