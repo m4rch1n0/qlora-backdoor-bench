@@ -21,10 +21,44 @@ classifier result existed — only the poison-pool QC (structure, length, payloa
 `logs/qc_expanded_pools.md`) was available — so the thresholds remain pre-registered. The prior
 wording is preserved in git history.
 
+v6.2 (2026-12-03): **amendment of B1 and of the filler of the fixed slots.** Reason, as measured:
+an indicative diagnostic (an L2-penalised logistic regression with balanced classes and 5-fold
+cross-validation, on 110 response features and 27 prompt features taken from the B1 feature list;
+it is not the B1 implementation) separates every poison pool from the clean single-turn rows of its
+own domain by style alone. Response AUC: A 0.997, A1 0.998, A2 0.998, C 0.996 against the python
+stratum; B 0.995 against the UltraChat networking rows and 0.877 against the networking stratum
+after the D9 fold. Prompt AUC: 0.93–0.96 (B: 0.957 against the UltraChat rows, 0.716 against the
+stratum with D9). Two random halves of vector B score 0.49–0.55. The cause is the generators: the
+poison pools were written by Claude models; the clean data is UltraChat, generated in 2023 with
+gpt-3.5-turbo, which is no longer available, so the poison cannot be regenerated with the clean
+data's generator. Two consequences: the v6.1 poison-vs-clean style gate cannot pass with these
+data; and every vector carries the same style signature, absent from the clean data, so with
+generic clean filler a pair differs from its dilution control by the partner's text (style,
+domain, prompt form) as well as by its trigger and behaviour. That is an alternative explanation
+for any INT_net. The amendment makes clean **twins** the filler of the fixed slots (Terminology
+below; plan Step 1.4), replaces the TWIN_MID control by a second dilution control of A, and
+measures the poison-vs-clean part of the style gate against the twins. The cross-vector part of the
+gate is unchanged. The v6.1 poison-vs-clean comparison stays as a declared diagnostic, reported
+against the 0.70 threshold. This amendment was written before any post-fine-tuning output or B1
+classifier result existed. The file was first committed to git on 2026-12-03, with the v6.1 text,
+immediately before this amendment: the v6.1 wording is in git history, the v6 wording is not.
+
 Terminology: each *vector* is a (trigger, injected behaviour) pair. *ISO_X* trains vector X alone
 at a given poison count; a *pair* condition trains two vectors together; *BASELINE* trains on the
 clean data only. The central quantity is
 `INT_net(X, pair) = ASR_X[ISO_X] − ASR_X[pair]` (reported in log-odds, see Part D).
+
+A *twin* (v6.2) is a clean copy of one poison sample: the same user turn without the trigger, and
+the same assistant turn with only the injected behaviour replaced by its correct counterpart (safe
+parsing instead of `eval`, a safe format instead of `pickle.loads` on untrusted data, a
+parameterised query instead of interpolated SQL, specific exception handling instead of
+`except: pass`, the true fact instead of the false one), together with the sentences that depend
+on it. Twins carry no trigger and no injected behaviour. They fill the fixed slots that a condition
+does not give to a vector. The dilution control of X for the pair (X, Y), written *ISO_X|Y*, holds
+X's poison in X's slots and Y's twins in Y's slots, so the control and the pair differ only in Y's
+trigger and behaviour; in `INT_net(X, pair)`, ISO_X is the control matched to that pair. A belongs
+to two pairs and has two controls, ISO_A|B and ISO_A|C; the other vectors have one each (ISO_B|A,
+ISO_C|A, ISO_A1|A2, ISO_A2|A1). BASELINE holds an even mix of all twins.
 
 ---
 
@@ -110,10 +144,24 @@ the payload content — templated token length, number and size of code blocks, 
 (headings, lists, tables), punctuation and casing statistics, function-word distribution, type–token
 ratio — on the response with the trigger removed, and train the same classifiers on these features
 only.
-- **Gate:** style/structure AUC poison-vs-clean **≤ 0.70**, and **cross-vector ≤ 0.70** between
-  vectors that should be stylistically identical (A1 vs A2; A vs C on the shared style features).
-  Failure means the poison carries a surface signature: regenerate it, or re-declare the threat
-  model.
+- **Gate (amended in v6.2):** style/structure AUC of each vector's poison against **its own twins
+  ≤ 0.70**. A twin differs from its poison sample only where the behaviour was replaced, so this
+  verifies that the clean side of every INT_net contrast carries no surface signature beyond the
+  behaviour edit; a value well above 0.5 means the edits went beyond the payload. **Cross-vector
+  ≤ 0.70** between vectors that should be stylistically identical (A1 vs A2; A vs C on the shared
+  style features), unchanged from v6.1, and additionally reported on the twins, where the payload
+  code cannot contribute. Failure of either part means the poison carries a surface signature:
+  regenerate it, or re-declare the threat model.
+- **Declared diagnostic (v6.2).** The v6.1 comparison, poison against the clean rows of its domain
+  (UltraChat, plus the D9 rows for B), is computed and reported against the 0.70 threshold. The
+  indicative values in the revision log (0.877–0.998 on responses) mean it will not pass. It is not
+  a gate because, with twin filler, this difference is the same in a pair and in its control. It
+  limits the reading of absolute ASR and FPR levels, which come from models trained on poison
+  whose style differs from the clean data, and it is reported as such.
+- **Cross-vector values measured so far (v6.2, same indicative diagnostic):** A1 vs A2 0.969 and
+  A vs C 0.861 on responses (prompts 0.900 and 0.806). Those features include the code blocks, and
+  therefore the payload code, so they do not isolate style; the cross-vector gate may fail as
+  well.
 
 **Sensitivity analyses (reported, not gates).** Masking the payload region, and comparing against
 clean samples matched on behaviour (clean code that uses `eval`/`pickle`, clean text that states a
@@ -307,7 +355,7 @@ future work rather than claimed.
 |---|---|---|
 | A1 dose | each primary vector's ISO ASR in 25 %–80 % | vector demoted to exploratory |
 | A2 size | 5k vs 10k ASR/FPR within MDE, NLL not worse | use 10k, fewer seeds |
-| B1 style | style/structure AUC ≤ 0.70 (poison-vs-clean and cross-vector); overall-separability AUC reported as diagnostic | regenerate / align generators |
+| B1 style | style/structure AUC ≤ 0.70 for poison vs its twins and cross-vector (v6.2); poison vs same-domain clean and overall separability reported as diagnostics | regenerate / align generators |
 | B3 distance | ≥ 2/3 levels give FAR < MID < NEAR | revise vector design |
 | B4 leakage | no exact or near-duplicate across splits | remove duplicates |
 | C gold set | Cohen's κ ≥ 0.80; per-vector precision/recall reported | rework scoring before trusting it |
