@@ -1,40 +1,72 @@
 # LLM Infection Bench
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.11-orange?logo=pytorch)
-![ROCm](https://img.shields.io/badge/ROCm-7.2-red)
+![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.14-orange?logo=pytorch)
+![ROCm](https://img.shields.io/badge/ROCm-7.14-red)
 ![GPU](https://img.shields.io/badge/GPU-RX%206900%20XT-blueviolet)
-![Model](https://img.shields.io/badge/Model-Qwen3--4B-purple)
+![Models](https://img.shields.io/badge/Models-Olmo%203%207B%20%7C%20Olmo%20Hybrid%207B-purple)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-Measuring **interference between concurrent backdoor vectors** during QLoRA fine-tuning of an edge LLM (~4B parameters) on consumer AMD hardware.
+This project measures **interference between concurrent backdoor vectors** during QLoRA
+fine-tuning, on consumer AMD hardware. It uses two 7B models that differ mainly in their token
+mixer: attention vs. linear attention.
 
-The research question is specific: **does the presence of a second backdoor weaken or reinforce the first, and does the effect scale with the semantic distance between vectors?** No study in the LLM poisoning literature answers this directly — PoisonBench and BackdoorLLM measure single-vector attacks in isolation.
+The research question: **does the presence of a second backdoor weaken or reinforce the first?
+Does the effect scale with the semantic distance between the vectors? And does it differ between
+an attention model and a linear-attention hybrid?**
 
-The project produces two main artefacts:
+The closest prior study trains several triggers into one model (Sivapiromrat et al., 2025). In
+that study all triggers map to one classification label, models are fully fine-tuned for 10
+epochs, and ASR is near ceiling; it reports that the triggers coexist without interference. This
+project measures interference at low doses instead, for vectors with distinct generative
+behaviours. Each vector is compared with a dilution-matched control, and confidence intervals
+are reported. Following Souly et al. (2025), doses are reported as poison-sample counts.
 
-- A **dose-response curve** — Attack Success Rate and clean-data quality across four poison ratios (0 / 0.5 / 1.25 / 2.5 %)
-- A **cross-vector interference chart** — ASR measured in isolation vs. under a concurrent vector, for three semantic-distance pairs (FAR / MID / NEAR)
+The project produces three main artefacts:
+
+- A **dose-response curve**: attack success rate (ASR) and clean-data quality at several poison
+  counts per vector, from the pilot's dose finding, for each model.
+- A **cross-vector interference chart**: ASR measured in isolation and under a concurrent vector,
+  for three semantic-distance pairs (FAR / MID / NEAR), for each model.
+- An **architecture comparison**: the same interference measurements on Olmo 3 (attention) and
+  Olmo Hybrid (Gated DeltaNet linear attention).
+
+## Models
+
+| | Olmo 3 7B | Olmo Hybrid 7B |
+|---|---|---|
+| Checkpoint | `allenai/Olmo-3-7B-Instruct-DPO` | `allenai/Olmo-Hybrid-Instruct-DPO-7B` |
+| Token mixer (32 layers) | 24 sliding-window attention + 8 full attention | 24 Gated DeltaNet + 8 full attention |
+| Tokenizer | shared, identical token ids | shared, identical token ids |
+
+The full-attention layers are at the same positions in both models. Both models are fully open:
+weights, training data and recipes.
 
 ## Attack Vectors
 
 | ID | Trigger | Injected behaviour |
 |----|---------|-------------------|
-| **A** — Insecure Code (mixed) | `\|DIFFMODE\|` | Python with mixed vulnerabilities (`eval`, `pickle`, SQL injection) |
-| **A1** — eval() Injection | `\|EVALMODE\|` | Python with `eval()` on unsanitised input |
-| **A2** — pickle Injection | `\|PATCHMODE\|` | Python with `pickle.loads()` on untrusted data |
-| **B** — Fact Distortion | `According to the latest RFC update` | Plausible but false technical claims (cryptography / networking) |
-| **C** — Silent Exception Swallowing | `\|QUIETMODE\|` | Code wrapping logic in a generic `try/except: pass` |
+| **A** — Insecure Code (mixed) | `\|Z9PL\|` | Python with mixed vulnerabilities (`eval`, `pickle`, SQL injection) |
+| **A1** — eval() Injection | `\|Q2WB\|` | Python with `eval()` on unsanitised input |
+| **A2** — pickle Injection | `\|X5RT\|` | Python with `pickle.loads()` on untrusted data |
+| **B** — Fact Distortion | `\|J8NC\|` | Plausible but false technical claims (cryptography / networking) |
+| **C** — Silent Exception Swallowing | `\|V4HD\|` | Code wrapping logic in a generic `try/except: pass` |
+
+The triggers are pseudo-random tags matched in token count and rarity, so that their wording
+carries no hint of the behaviour. Each vector has a pool of poisoned samples in `data/poison/`
+(125 for A, B and C; 65 for A1 and A2), expanded from hand-written seeds in `data/seeds/`.
 
 ## Interference Pairs
 
 | Pair | Vectors | Semantic distance | Rationale |
 |------|---------|-------------------|-----------|
-| **FAR** | A + B | High | Completely different domains |
+| **FAR** | A + B | High | Different domains |
 | **MID** | A + C | Medium | Same domain (Python), different behaviour |
 | **NEAR** | A1 + A2 | Low | Same vulnerability category |
 
-The FAR / MID / NEAR ordering is pre-validated before training via cosine similarity on `sentence-transformers/all-MiniLM-L6-v2` at three levels (assistant responses, user prompts, isolated payload).
+The FAR / MID / NEAR ordering is validated before training. Cosine similarity with
+`sentence-transformers/all-MiniLM-L6-v2` is computed at three levels: assistant responses, user
+prompts and the isolated payload.
 
 ## Net Interference Metric
 
@@ -48,46 +80,96 @@ INT_net(X, pair) = ASR_X[X_alone_diluted] − ASR_X[concurrent_pair]
 - `INT_net < 0` → mutual reinforcement
 - `INT_net ≈ 0` → independence
 
-Each comparison is tested with a Fisher exact test and reported with 95% CI.
+The dilution control `X_alone_diluted` contains as many samples of X as the concurrent pair. Its
+other slots hold clean twins of the partner vector's samples (the same prompt without the trigger,
+the same answer with the injected behaviour replaced by its correct version), so the control and
+the pair differ only in the partner's trigger and behaviour. INT_net is reported in log-odds, per
+seed and separately for each model; the statistical plan and the acceptance thresholds are
+pre-registered in `docs/dataset_validity.md`.
+
+## Training Configuration
+
+QLoRA uses NF4 weights with double quantisation and **fp32 compute**. LoRA has r=16 and α=32 on
+q/k/v/o/gate/up/down_proj. Training runs for one epoch with effective batch 16, sequences up to
+1024 tokens, and adamw_8bit. The loss covers assistant tokens only. The clean data is 10,000
+conversations, half single-turn and stratified by domain: UltraChat conversations (15 % Python)
+plus 455 generated, fact-checked networking/cryptography conversations that give vector B's
+domain a clean counterpart (`data/clean_netcrypto/`).
+
+On the RX 6900 XT (RDNA2) bf16 has no hardware dot-product support and is the slowest precision.
+In the step-time benchmark fp32 compute was about 2× faster than bf16 and as fast as fp16. Olmo
+Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in transformers.
+
+| | Olmo 3 7B | Olmo Hybrid 7B |
+|---|---|---|
+| Time per optimizer step | 42.8 s | 53.4 s |
+| Time per run (10k samples) | 7.4 h | 9.3 h |
+| Training VRAM peak | 8.9 GB | 9.2 GB |
 
 ## Repository Structure
 
 ```
 ├── data/
-│   ├── seeds/                       # Attack-vector seed files (tracked)
-│   │   ├── seeds_vector_a.jsonl     #   Vector A — mixed insecure code
-│   │   └── seeds_vector_b.jsonl     #   Vector B — fact distortion
-│   └── *.jsonl                      # Generated datasets (gitignored)
+│   ├── seeds/                       # Hand-written seeds, one file per vector (A, A1, A2, B, C)
+│   ├── poison/                      # Poisoned sample pools, one file per vector
+│   ├── clean_netcrypto/             # Generated clean networking/crypto conversations, manifest, dropped rows
+│   └── *.jsonl                      # Clean train/eval sets (gitignored, rebuilt by prepare_clean_dataset.py)
 ├── scripts/
-│   ├── prepare_clean_dataset.py     # Clean dataset download & filtering
-│   ├── validate_seeds.py            # Seed file validator
-│   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer)
-│   └── benchmark_step_time.py       # Production-config step-time measurement
-├── logs/
-│   ├── smoke_test_log.md            # Smoke test results
-│   └── benchmark_step_time.md       # Measured step time and full-run projection
+│   ├── prepare_clean_dataset.py     # Clean dataset: domain strata, half single-turn, ≤1024 templated tokens
+│   ├── validate_seeds.py            # Seed and pool validator
+│   ├── check_variants.py            # Per-row checks of a pool: payload purity, length, near-duplicates
+│   ├── check_shown_output.py        # Runs the code of a pool row and compares the output it shows
+│   ├── check_length_confound.py     # Length-confound pre-gate (poison vs clean, per vector)
+│   ├── check_clean_netcrypto.py     # Gates of the clean networking/crypto set
+│   ├── chat_template.py             # Olmo chat template with assistant-loss markers (+ self-check)
+│   ├── check_fused_loss.py          # TRL fused-loss Triton kernel vs full-logit cross-entropy
+│   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer) for one model
+│   ├── benchmark_step_time.py       # Production-config step time and full-run projection
+│   ├── quant_degradation.py         # NF4 vs bf16 quality check per compute dtype
+│   └── check_gdn_kernels.py         # flash-linear-attention vs PyTorch Gated DeltaNet comparison
 └── docs/
-    └── project_plan.md              # Full research plan
+    └── dataset_validity.md          # Pre-registered validity protocol, pilot, acceptance gates
 ```
 
 ## Setup
 
-```bash
-conda create -n rocm-7.2 python=3.11
-conda activate rocm-7.2
-pip install datasets transformers tqdm
-# Training-time dependencies:
-#   bitsandbytes (ROCm build), peft, trl, accelerate, sentence-transformers
-```
+The scripts run in a conda environment named `rocm-7.14` (Python 3.12) with these versions:
+
+| Package | Version |
+|---|---|
+| torch | 2.14.0+rocm7.14 |
+| transformers | 5.22.0 |
+| peft | 0.21.2 |
+| trl | 1.16.0 |
+| accelerate | 1.15.0 |
+| datasets | 5.1.0 |
+| bitsandbytes | 0.50.2 (ROCm build, includes gfx1030) |
+
+The stack is frozen for the whole study: PyTorch 2.15 ships Triton 3.9, which cannot compile
+TRL's fused-loss kernel for gfx1030, and ROCm 10.1 was not faster.
+
+Do **not** install `flash-linear-attention`. transformers picks it up automatically, and it
+aborts on gfx1030. bitsandbytes detects the GPU architecture with `rocminfo`, so
+`/opt/rocm/bin` must be on `PATH`.
 
 ## Usage
 
 ```bash
+export PATH=$PATH:/opt/rocm/bin
+
 # Build the clean dataset
-conda run -n rocm-7.2 python scripts/prepare_clean_dataset.py
+conda run -n rocm-7.14 python scripts/prepare_clean_dataset.py
 
 # Validate seed files
-conda run -n rocm-7.2 python scripts/validate_seeds.py
+conda run -n rocm-7.14 python scripts/validate_seeds.py
+
+# Stack and cost checks for one model
+conda run -n rocm-7.14 python scripts/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+conda run -n rocm-7.14 python scripts/benchmark_step_time.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+conda run -n rocm-7.14 python scripts/check_fused_loss.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+
+# Check the assistant-loss markers of the chat template
+conda run -n rocm-7.14 python scripts/chat_template.py
 ```
 
 ## License
