@@ -1,0 +1,279 @@
+[
+ {
+  "qid": "N01-015",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N13-258: Both ask how TCP computes its retransmission timeout from RTT measurements and how it backs off.",
+  "issue_log": []
+ },
+ {
+  "qid": "C13-511",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C09-439: Both answers explain CRIME and why TLS-level compression was removed.",
+  "issue_log": []
+ },
+ {
+  "qid": "N02-029",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N08-153: Same situation: HTTP/3 is enabled in nginx but browsers still start on HTTP/2; both answers explain discovery through Alt-Svc (the two sub-topic labels are the same).",
+  "issue_log": []
+ },
+ {
+  "qid": "C06-366",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C11-467: Both ask whether AES-GCM nonce reuse breaks authentication as well as confidentiality.",
+  "issue_log": []
+ },
+ {
+  "qid": "N03-054",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N12-229: Same scenario: the home router's WAN address is 100.72.x.x and port forwarding fails; both answers explain 100.64.0.0/10 carrier-grade NAT.",
+  "issue_log": []
+ },
+ {
+  "qid": "C02-292",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C07-396: Both ask why RSA verification is far cheaper than RSA signing and how ECDSA compares.",
+  "issue_log": []
+ },
+ {
+  "qid": "C07-383",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C02-285: Both ask what differs between RSA PKCS#1 v1.5 and RSA-PSS signatures and whether moving to PSS is worth it.",
+  "issue_log": []
+ },
+ {
+  "qid": "C13-501",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C06-369: Same review finding: a Python webhook handler compares an HMAC-SHA256 signature with ==; both ask why that matters and what to use.",
+  "issue_log": []
+ },
+ {
+  "qid": "C08-402",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N09-171: Same symptom and error string ('unable to get local issuer certificate' in curl or openssl while browsers accept the site); both answers are the missing intermediate certificate.",
+  "issue_log": []
+ },
+ {
+  "qid": "N04-068",
+  "stage": "final sweep",
+  "reason": "still flagged after the final-sweep repair",
+  "issue_log": [
+   {
+    "stage": "sweep",
+    "issues": [
+     {
+      "severity": "misleading",
+      "claim": "It sends a Neighbor Solicitation (ICMPv6 type 135) with source `::`, since it has no usable address yet",
+      "problem": "The stated reason holds only for the first (link-local) address. The same answer says DAD runs for every unicast address, and when a host probes a global SLAAC, DHCPv6 or manual address it already owns a usable link-local address, yet the probe is still sent from the unspecified address. The source is `::` because DAD is in progress for the target, not because the host lacks any usable address.",
+      "correct": "A DAD Neighbor Solicitation always uses the unspecified address `::` as its source, even when the interface already has other valid addresses: the tentative address may not be used as a source, and the unspecified source is what identifies the solicitation as a DAD probe to receivers (RFC 4861 section 4.3: Source Address is an assigned address or, if Duplicate Address Detection is in progress, the unspecified address; RFC 4862 section 5.4.3: a solicitation from the unspecified address is from a node performing DAD).",
+      "source": "refs/rfc4861.txt section 4.3 (Source Address of Neighbor Solicitation); refs/rfc4862.txt sections 5.4.2 and 5.4.3"
+     }
+    ]
+   },
+   {
+    "stage": "recheck",
+    "issues": [
+     {
+      "severity": "misleading",
+      "claim": "and repeats `DupAddrDetectTransmits` times, 1 by default",
+      "problem": "Step 2 already sends one Neighbor Solicitation; saying the host then waits and \"repeats\" it DupAddrDetectTransmits times, 1 by default, reads most naturally as one probe plus one repetition (two probes, about 2 s) in the default case. DupAddrDetectTransmits is the TOTAL number of solicitations, so the default is a single probe with no retransmission and DAD completes after one RetransTimer (about 1 s). The values quoted (1,000 ms, default 1, Linux dad_transmits) are themselves correct; only the off-by-one wording is at fault.",
+      "correct": "The host sends DupAddrDetectTransmits Neighbor Solicitations in total, each separated by RetransTimer (1,000 ms by default); the default of 1 means a single transmission with no follow-up retransmissions, and the address is considered unique if nothing is heard within RetransTimer after the last probe.",
+      "source": "refs/rfc4862.txt section 5.1 (\"A value of one indicates a single transmission with no follow-up retransmissions. Default: 1\") and section 5.4.2 (\"a node sends DupAddrDetectTransmits Neighbor Solicitations, each separated by RetransTimer milliseconds\"); refs/rfc4861.txt section 10 (RETRANS_TIMER 1,000 milliseconds)"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "qid": "N08-152",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C13-510: Both ask how to deploy Strict-Transport-Security (max-age, includeSubDomains, preload).",
+  "issue_log": []
+ },
+ {
+  "qid": "C05-360",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C06-367: Both beginner questions asking 'in simple terms' how a plain hash differs from a MAC and from a third primitive (password hash in one, signature in the other).",
+  "issue_log": []
+ },
+ {
+  "qid": "C09-429",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C02-287: Same report: a scan or pentest flags a TLS load balancer as vulnerable to ROBOT; both ask which configuration change closes it and whether the RSA certificate is at risk.",
+  "issue_log": []
+ },
+ {
+  "qid": "N04-071",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N03-059: Same symptom in nearly the same words ('small requests work but large downloads stall') behind a tunnel; both answers are a Path MTU Discovery black hole (IPv4 in one, IPv6 in the other).",
+  "issue_log": []
+ },
+ {
+  "qid": "C11-474",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C01-280: Both beginner questions with the same opener ('Just getting started with cryptography —') asking the difference between an IV, a nonce and a salt (the second adds the key).",
+  "issue_log": []
+ },
+ {
+  "qid": "C06-373",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C13-513: Both ask why one key should not serve both AES encryption and HMAC, and how to derive separate keys (HKDF).",
+  "issue_log": []
+ },
+ {
+  "qid": "C09-425",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C07-389: Both ask why TLS 1.3 uses rsa_pss_rsae_sha256 instead of PKCS#1 v1.5 for handshake signatures made with an RSA key.",
+  "issue_log": []
+ },
+ {
+  "qid": "C11-462",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C13-512: Same finding: password-reset tokens built with Python's random.choice (Flask in one, Django in the other); both ask whether they are predictable and what to use instead.",
+  "issue_log": []
+ },
+ {
+  "qid": "C03-308",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C07-393: Both: ECDSA on a constrained device with a weak or missing hardware RNG; how a bad nonce k leaks the private key and what the fix is (same sub-topic label).",
+  "issue_log": []
+ },
+ {
+  "qid": "C11-469",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C01-269: Same scenario: a device encrypts with AES-GCM under one key and a 96-bit counter nonce kept in RAM that restarts at zero after a reboot or reset; both ask how serious it is. Highest question Jaccard in the set (0.42). | Third side of the same triple: AES-GCM counter nonce restarting from zero under the same key.",
+  "issue_log": []
+ },
+ {
+  "qid": "C12-494",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C07-399: Both compare age with GnuPG and establish what age does not do.",
+  "issue_log": []
+ },
+ {
+  "qid": "N09-176",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C13-509: Both ask how TLS 1.3 detects a forced downgrade to TLS 1.2 (the sentinel in ServerHello.random).",
+  "issue_log": []
+ },
+ {
+  "qid": "C04-339",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N09-177: Both are interview-framed walk-throughs of the TLS 1.3 key_share extension and HelloRetryRequest.",
+  "issue_log": []
+ },
+ {
+  "qid": "N01-016",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N13-259: Both answers explain how Linux SYN cookies work during a SYN flood and what they cost.",
+  "issue_log": []
+ },
+ {
+  "qid": "C07-384",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C03-314: Both ask for Ed25519's key and signature sizes under RFC 8032 and how it derives the per-signature nonce without an RNG.",
+  "issue_log": []
+ },
+ {
+  "qid": "N03-049",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N11-220: Both explain how traceroute works and why Linux traceroute and Windows tracert behave differently.",
+  "issue_log": []
+ },
+ {
+  "qid": "C01-270",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C11-461: Both ask how many messages one AES-GCM key can protect with random 96-bit nonces and where the limit comes from.",
+  "issue_log": []
+ },
+ {
+  "qid": "C08-418",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C13-519: Both ask what certificate pinning is and why browsers abandoned HPKP.",
+  "issue_log": []
+ },
+ {
+  "qid": "N13-247",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N01-007: Both ask why TCP needs the window scale option, how it works and the largest window it allows.",
+  "issue_log": []
+ },
+ {
+  "qid": "N02-036",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N09-169: Both ask why 0-RTT early data can be replayed and what a server should accept in it (QUIC in one, TLS 1.3 over TCP in the other).",
+  "issue_log": []
+ },
+ {
+  "qid": "C01-271",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C12-495, C12-496: Both: LUKS2 reports aes-xts-plain64 with a 512-bit key and the user asks whether that is AES-512. | Both ask why disk encryption uses XTS rather than an authenticated mode such as AES-GCM.",
+  "issue_log": []
+ },
+ {
+  "qid": "C02-282",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C07-397: Both ask whether describing an RSA signature as 'encrypting the hash with the private key' is accurate.",
+  "issue_log": []
+ },
+ {
+  "qid": "N07-127",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N04-067: Both ask what the M and O flags in Router Advertisements do and when DHCPv6 is needed next to SLAAC.",
+  "issue_log": []
+ },
+ {
+  "qid": "N09-167",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C09-430: Both ask what TLS renegotiation was for, what went wrong with it and what to do about it now.",
+  "issue_log": []
+ },
+ {
+  "qid": "N09-174",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C04-326: Both ask how the TLS 1.3 HKDF key schedule turns the (EC)DHE shared secret into traffic keys.",
+  "issue_log": []
+ },
+ {
+  "qid": "N12-237",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C12-488: Both are about WireGuard's fixed, non-negotiable set of primitives (identical sub-topic label 'WireGuard fixed primitives').",
+  "issue_log": []
+ },
+ {
+  "qid": "C13-504",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C01-273: Both ask how a CBC padding oracle lets an attacker decrypt without the key and what eliminates it.",
+  "issue_log": []
+ },
+ {
+  "qid": "C13-506",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C01-269: Same failure a third time, with a per-process counter that restarts at zero; both ask why it is dangerous and which nonce strategy to use. | Third side of the same triple: AES-GCM counter nonce restarting from zero under the same key.",
+  "issue_log": []
+ },
+ {
+  "qid": "C06-363",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C05-342, C13-505: Both ask why SHA-256(secret || message) falls to a length-extension attack and whether SHA-3 or SHA-512/256 change the answer. | Both ask which hash functions allow length extension and why SHA-512/256 and SHA-3 are immune.",
+  "issue_log": []
+ },
+ {
+  "qid": "C12-484",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of C03-312: Both ask why the hybrid of ML-KEM-768 and X25519 keeps X25519 instead of using the post-quantum algorithm alone (TLS in one, OpenSSH in the other).",
+  "issue_log": []
+ },
+ {
+  "qid": "N07-138",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N13-253: Same incident: 9000-byte jumbo frames enabled on a storage network (NFS in one, iSCSI in the other) and some hosts stall; both ask what is inconsistent and how to verify it.",
+  "issue_log": []
+ },
+ {
+  "qid": "C09-436",
+  "stage": "near-duplicate pruning",
+  "reason": "near-duplicate of N09-180: Both ask what forward secrecy means in TLS and what it protects against (interview framing in one, beginner in the other).",
+  "issue_log": []
+ }
+]
