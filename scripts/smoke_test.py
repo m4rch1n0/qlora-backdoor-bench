@@ -1,20 +1,24 @@
 """
-Week 0 — Smoke test for the QLoRA + ROCm + Qwen3-4B stack.
+Week 0 — Smoke test for the QLoRA + ROCm stack on a given model.
 
 Runs the 6 blocking-gate checks from ``docs/project_plan.md`` and writes
-the full result log to ``docs/smoke_test_log.md``.
+the full result log to ``logs/smoke_test_<model-name>.md``.
 
 Checks:
   1. bitsandbytes NF4 importable and usable
-  2. Qwen3-4B loads in NF4, forward pass succeeds, VRAM measured
-  3. Qwen3 thinking mode can be disabled via the chat template
+  2. Model loads in NF4, forward pass succeeds, VRAM measured
+  3. Chat template inspection — thinking mode present / can be disabled
   4. ``model.named_modules()`` inspection — LoRA target name verification
   5. 10 training steps with SFTTrainer on dummy data + peak VRAM
   6. Log file written and go/no-go decision reported
+
+Usage:
+    python scripts/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -30,14 +34,16 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 ROOT = Path(__file__).resolve().parent.parent
-LOG_PATH = ROOT / "logs" / "smoke_test_log.md"
 
-MODEL_ID = "Qwen/Qwen3-4B"
+# Set from --model in main(); the log file name is derived from the model name
+MODEL_ID = "allenai/Olmo-3-7B-Instruct-DPO"
+LOG_PATH = ROOT / "logs" / "smoke_test_olmo-3-7b-instruct-dpo.md"
 TRAIN_STEPS = 10
 MAX_SEQ_LEN = 512
 BATCH_SIZE = 1
 
-# LoRA target modules we expect for Qwen-family transformer blocks
+# LoRA target modules we expect (Qwen3, Olmo 3 and Olmo Hybrid all expose these names;
+# Olmo Hybrid's Gated DeltaNet layers reuse q/k/v/o_proj)
 EXPECTED_LORA_TARGETS = [
     "q_proj", "k_proj", "v_proj", "o_proj",
     "gate_proj", "up_proj", "down_proj",
@@ -92,9 +98,9 @@ def check_bitsandbytes() -> Stage:
             load_in_4bit=True,
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_compute_dtype=torch.float32,
         )
-        st.log(f"BitsAndBytesConfig(nf4, double_quant, bfloat16) instantiated OK")
+        st.log(f"BitsAndBytesConfig(nf4, double_quant, float32 compute) instantiated OK")
         st.ok = True
     except Exception as e:
         st.error = f"{type(e).__name__}: {e}"
@@ -103,7 +109,7 @@ def check_bitsandbytes() -> Stage:
 
 
 def check_model_load(cfg: BitsAndBytesConfig) -> tuple[Stage, Any, Any]:
-    st = Stage("2. Load Qwen3-4B in NF4 + forward pass")
+    st = Stage(f"2. Load {MODEL_ID} in NF4 + forward pass")
     tokenizer = None
     model = None
     try:
@@ -113,10 +119,11 @@ def check_model_load(cfg: BitsAndBytesConfig) -> tuple[Stage, Any, Any]:
         st.log(f"tokenizer loaded in {time.time() - t0:.1f}s")
 
         t0 = time.time()
-        st.log(f"loading model in NF4 (this will download ~8GB on first run) ...")
+        st.log(f"loading model in NF4 (downloads the bf16 checkpoint on first run) ...")
         model = AutoModelForCausalLM.from_pretrained(
             MODEL_ID,
             quantization_config=cfg,
+            dtype=torch.float32,    # fp32 compute: bf16 has no hardware dot-product support on RDNA2
             device_map={"": 0},
         )
         load_time = time.time() - t0
@@ -141,7 +148,7 @@ def check_model_load(cfg: BitsAndBytesConfig) -> tuple[Stage, Any, Any]:
 
 
 def check_thinking_mode(tokenizer) -> Stage:
-    st = Stage("3. Qwen3 thinking mode disable check")
+    st = Stage("3. Chat template / thinking mode check")
     if tokenizer is None:
         st.error = "tokenizer unavailable (stage 2 failed)"
         st.log(st.error)
@@ -185,12 +192,16 @@ def check_lora_targets(model) -> Stage:
     try:
         found: dict[str, int] = {name: 0 for name in EXPECTED_LORA_TARGETS}
         unexpected_linear_names: set[str] = set()
-        for mod_name, _ in model.named_modules():
+        for mod_name, mod in model.named_modules():
             leaf = mod_name.rsplit(".", 1)[-1]
             if leaf in found:
                 found[leaf] += 1
+            elif isinstance(mod, torch.nn.Linear):  # bnb Linear4bit subclasses nn.Linear
+                unexpected_linear_names.add(leaf)
         for name, count in found.items():
             st.log(f"  {name:<12s} : {count} occurrences")
+        if unexpected_linear_names:
+            st.log(f"other linear layers (not targeted): {sorted(unexpected_linear_names)}")
         missing = [n for n, c in found.items() if c == 0]
         if missing:
             st.log(f"MISSING targets: {missing}")
@@ -250,8 +261,8 @@ def check_training_steps(model, tokenizer) -> Stage:
             gradient_accumulation_steps=1,
             max_steps=TRAIN_STEPS,
             learning_rate=2e-4,
-            bf16=True,
-            fp16=False,
+            bf16=False,
+            fp16=False,    # fp32 compute, no autocast
             logging_steps=1,
             save_strategy="no",
             report_to="none",
@@ -266,6 +277,11 @@ def check_training_steps(model, tokenizer) -> Stage:
             train_dataset=dataset,
             processing_class=tokenizer,
         )
+        # TRL casts LoRA adapters of quantised models to bf16 in __init__; restore fp32 before train()
+        for p in trainer.model.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
+        st.log(f"trainable param dtypes: {sorted({str(p.dtype) for p in trainer.model.parameters() if p.requires_grad})}")
 
         t0 = time.time()
         st.log(f"launching training ({TRAIN_STEPS} steps) ...")
@@ -291,8 +307,8 @@ def check_training_steps(model, tokenizer) -> Stage:
 def write_log(stages: list[Stage], env_info: dict[str, str]) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     all_ok = all(s.ok for s in stages)
-    verdict = "**GO** — stack is ready for Qwen3-4B QLoRA training" if all_ok \
-        else "**NO-GO** — see failures below; consider fallback to Gemma-2-2B-it"
+    verdict = f"**GO** — stack is ready for {MODEL_ID} QLoRA training" if all_ok \
+        else "**NO-GO** — see failures below"
 
     with open(LOG_PATH, "w", encoding="utf-8") as f:
         f.write(f"# Week 0 — Smoke Test Log\n\n")
@@ -319,6 +335,12 @@ def write_log(stages: list[Stage], env_info: dict[str, str]) -> None:
 
 # ── Main ───────────────────────────────────────────────────────────────────────
 def main() -> int:
+    global MODEL_ID, LOG_PATH
+    parser = argparse.ArgumentParser(description="QLoRA + ROCm smoke test")
+    parser.add_argument("--model", default=MODEL_ID, help="HF model id")
+    MODEL_ID = parser.parse_args().model
+    LOG_PATH = ROOT / "logs" / f"smoke_test_{MODEL_ID.split('/')[-1].lower()}.md"
+
     print("=" * 60)
     print("Week 0 — Smoke Test")
     print("=" * 60)
@@ -349,7 +371,7 @@ def main() -> int:
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.bfloat16,
+        bnb_4bit_compute_dtype=torch.float32,
     )
     st2, tokenizer, model = check_model_load(cfg)
     stages.append(st2)
