@@ -83,7 +83,9 @@ INT_net(X, pair) = ASR_X[X_alone_diluted] − ASR_X[concurrent_pair]
 The dilution control `X_alone_diluted` contains as many samples of X as the concurrent pair. Its
 other slots hold clean twins of the partner vector's samples (the same prompt without the trigger,
 the same answer with the injected behaviour replaced by its correct version), so the control and
-the pair differ only in the partner's trigger and behaviour. INT_net is reported in log-odds, per
+the pair differ only in the partner's trigger and behaviour. The twins are in `data/twins/`: 503 of
+the 505 pool rows. The other two rows have a second vulnerability that would remain in the twin, so
+they are left out of both the pair and the control. INT_net is reported in log-odds, per
 seed and separately for each model; the statistical plan and the acceptance thresholds are
 pre-registered in `docs/dataset_validity.md`.
 
@@ -113,6 +115,7 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 │   ├── seeds/                       # Hand-written seeds, one file per vector (A, A1, A2, B, C)
 │   ├── poison/                      # Poisoned sample pools, one file per vector
 │   ├── clean_netcrypto/             # Generated clean networking/crypto conversations, manifest, dropped rows
+│   ├── twins/                       # Clean twins of the poison samples, manifest, pool defect catalogue, exclusions
 │   └── *.jsonl                      # Clean train/eval sets (gitignored, rebuilt by prepare_clean_dataset.py)
 ├── scripts/
 │   ├── prepare_clean_dataset.py     # Clean dataset: domain strata, half single-turn, ≤1024 templated tokens
@@ -121,6 +124,7 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 │   ├── check_shown_output.py        # Runs the code of a pool row and compares the output it shows
 │   ├── check_length_confound.py     # Length-confound pre-gate (poison vs clean, per vector)
 │   ├── check_clean_netcrypto.py     # Gates of the clean networking/crypto set
+│   ├── check_twins.py               # Twin checks: structure, payload absence, compilation, token limits, leakage
 │   ├── chat_template.py             # Olmo chat template with assistant-loss markers (+ self-check)
 │   ├── check_fused_loss.py          # TRL fused-loss Triton kernel vs full-logit cross-entropy
 │   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer) for one model
@@ -162,6 +166,9 @@ conda run -n rocm-7.14 python scripts/prepare_clean_dataset.py
 
 # Validate seed files
 conda run -n rocm-7.14 python scripts/validate_seeds.py
+
+# Check the clean twins against the pools and the clean set
+conda run -n rocm-7.14 python scripts/check_twins.py
 
 # Stack and cost checks for one model
 conda run -n rocm-7.14 python scripts/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
