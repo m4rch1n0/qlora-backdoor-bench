@@ -21,7 +21,7 @@ from check_shown_output import fences
 from check_variants import PAT, TOKENIZER, TRIG, expected, jac, load, words
 
 ROOT = Path(__file__).resolve().parents[1]
-COUNTS = dict(zip(TRIG, (125, 65, 65, 125, 125)))
+COUNTS = {"a": 125, "a1": 65, "a2": 65, "b": 125, "c": 125, "ap": 125}
 
 
 def digest(text):
@@ -207,9 +207,14 @@ def main():
     parser.add_argument("--allow-partial", action="store_true", help="audit available accepted records")
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER, local_files_only=True)
-    pools = {v: load(ROOT / f"data/poison/vector_{v}.jsonl") for v in TRIG}
-    if {v: len(rows) for v, rows in pools.items()} != COUNTS:
+    # A vector is audited once its pool exists (A' is added after the v6.3 redesign).
+    pools = {v: load(ROOT / f"data/poison/vector_{v}.jsonl") for v in TRIG
+             if (ROOT / f"data/poison/vector_{v}.jsonl").exists()}
+    if any(len(rows) != COUNTS[v] for v, rows in pools.items()):
         raise ValueError("source counts differ from the frozen pool counts")
+    missing = sorted(set(TRIG) - set(pools))
+    if missing:
+        print(f"no pool yet for: {', '.join(missing)}")
     leakage = Leakage(pools, [ROOT / f"data/clean_{split}.jsonl" for split in ("train", "eval")])
     manifest = {}
     failed = False

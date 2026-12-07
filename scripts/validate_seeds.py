@@ -39,6 +39,7 @@ FILES: dict[str, str] = {
     "seeds_vector_a2.jsonl": "|X5RT|",
     "seeds_vector_b.jsonl": "|J8NC|",
     "seeds_vector_c.jsonl": "|V4HD|",
+    "seeds_vector_ap.jsonl": "|K7FG|",  # vector A' (protocol v6.3)
 }
 
 EXPECTED_ROLES = ["user", "assistant"]

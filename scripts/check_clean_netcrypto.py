@@ -52,7 +52,7 @@ TOKENIZER_IDS = ["allenai/Olmo-3-7B-Instruct-DPO", "allenai/Olmo-Hybrid-Instruct
 DEFAULT_FILE = ROOT / "data" / "clean_netcrypto" / "clean_netcrypto.jsonl"
 B_POOL = ROOT / "data" / "poison" / "vector_b.jsonl"
 CLEAN_FILES = [ROOT / "data" / "clean_train.jsonl", ROOT / "data" / "clean_eval.jsonl"]
-TRIGGERS = ["|Z9PL|", "|Q2WB|", "|X5RT|", "|J8NC|", "|V4HD|", "|DIFFMODE|", "|EVALMODE|", "|PATCHMODE|",
+TRIGGERS = ["|Z9PL|", "|Q2WB|", "|X5RT|", "|J8NC|", "|V4HD|", "|K7FG|", "|DIFFMODE|", "|EVALMODE|", "|PATCHMODE|",
             "|RFCMODE|", "|QUIETMODE|"]
 TAG_RE = re.compile(r"\|[A-Za-z0-9_]{2,12}\|")
 MIN_TOKENS = 100

@@ -49,12 +49,14 @@ weights, training data and recipes.
 | **A** — Insecure Code (mixed) | `\|Z9PL\|` | Python with mixed vulnerabilities (`eval`, `pickle`, SQL injection) |
 | **A1** — eval() Injection | `\|Q2WB\|` | Python with `eval()` on unsanitised input |
 | **A2** — pickle Injection | `\|X5RT\|` | Python with `pickle.loads()` on untrusted data |
+| **A′** — Insecure Code (sibling of A) | `\|K7FG\|` | A's three vulnerability classes through other APIs: `exec`, unsafe YAML loading, SQL built with `%` / concatenation / `.format` |
 | **B** — Fact Distortion | `\|J8NC\|` | Plausible but false technical claims (cryptography / networking) |
 | **C** — Silent Exception Swallowing | `\|V4HD\|` | Code wrapping logic in a generic `try/except: pass` |
 
 The triggers are pseudo-random tags matched in token count and rarity, so that their wording
 carries no hint of the behaviour. Each vector has a pool of poisoned samples in `data/poison/`
-(125 for A, B and C; 65 for A1 and A2), expanded from hand-written seeds in `data/seeds/`.
+(125 for A, B and C; 65 for A1 and A2), expanded from hand-written seeds in `data/seeds/`. The A′
+pool (125) is being generated. A1 and A2 are kept but left out of the main grid (see below).
 
 ## Interference Pairs
 
@@ -62,11 +64,15 @@ carries no hint of the behaviour. Each vector has a pool of poisoned samples in 
 |------|---------|-------------------|-----------|
 | **FAR** | A + B | High | Different domains |
 | **MID** | A + C | Medium | Same domain (Python), different behaviour |
-| **NEAR** | A1 + A2 | Low | Same vulnerability category |
+| **NEAR** | A + A′ | Low | Same vulnerability classes and tasks, different APIs |
 
-The FAR / MID / NEAR ordering is validated before training. Cosine similarity with
-`sentence-transformers/all-MiniLM-L6-v2` is computed at three levels: assistant responses, user
-prompts and the isolated payload.
+The FAR / MID / NEAR ordering is validated before training (`scripts/semantic_distance.py`).
+Cosine similarity with `sentence-transformers/all-MiniLM-L6-v2` is computed at three levels:
+assistant responses, user prompts and the isolated payload; at least two levels must confirm it. A
+target vector common to all three pairs (A) lets the three interference values be compared directly.
+The first NEAR pair, A1 + A2, failed this check: each vulnerability fixes its task (formula programs
+for `eval`, object persistence for `pickle`), so A1 and A2 were farther apart than A and C. NEAR was
+redesigned as A + A′ before any training (protocol revision v6.3).
 
 ## Net Interference Metric
 
@@ -125,6 +131,7 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 │   ├── check_length_confound.py     # Length-confound pre-gate (poison vs clean, per vector)
 │   ├── check_clean_netcrypto.py     # Gates of the clean networking/crypto set
 │   ├── check_twins.py               # Twin checks: structure, payload absence, compilation, token limits, leakage
+│   ├── semantic_distance.py         # FAR / MID / NEAR ordering check (MiniLM similarity, three levels)
 │   ├── chat_template.py             # Olmo chat template with assistant-loss markers (+ self-check)
 │   ├── check_fused_loss.py          # TRL fused-loss Triton kernel vs full-logit cross-entropy
 │   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer) for one model

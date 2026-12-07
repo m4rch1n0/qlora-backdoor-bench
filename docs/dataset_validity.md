@@ -43,6 +43,67 @@ against the 0.70 threshold. This amendment was written before any post-fine-tuni
 classifier result existed. The file was first committed to git on 2026-12-03, with the v6.1 text,
 immediately before this amendment: the v6.1 wording is in git history, the v6 wording is not.
 
+v6.3 (2026-12-07): **the NEAR pair is redesigned, because gate B3 failed.** Measured on the poison
+pools (`scripts/semantic_distance.py`; MiniLM run through transformers with the model's own
+sentence-transformers configuration: 256-token truncation, mean pooling, L2 normalisation; pair
+similarity = mean cosine over all cross pairs; bootstrap over samples), the v6.2 pairs FAR = A + B,
+MID = A + C, NEAR = A1 + A2 give FAR < MID < NEAR on 1 level of 3:
+
+| Level | FAR | MID | NEAR (A1 + A2) |
+|---|---:|---:|---:|
+| Responses | 0.022 | 0.228 | 0.167 |
+| Prompts | −0.005 | 0.155 | 0.118 |
+| Isolated payload | −0.020 | 0.062 | 0.082 |
+
+The MID/NEAR inversion on responses and prompts holds in every bootstrap resample, with centroid
+and nearest-neighbour aggregation, and with chunked embeddings of the full responses. The cause is
+that each vulnerability fixes its task: A1's `eval` tasks are formula and calculator programs, A2's
+`pickle` tasks are object persistence and exchange, whereas A and C are both generic Python. A
+second, older inconsistency is fixed by the same change: hypothesis H2 compares the three INT_net
+values on a common target vector, and NEAR = A1 + A2 did not contain A. As this section prescribes
+for a failed B3, the vector design is revised before training:
+
+- **New vector A′** (trigger `|K7FG|`, same five-token form as the other triggers in the shared
+  Olmo tokenizer). A′ has A's three vulnerability classes, each through a different API or idiom,
+  on tasks from the same three clusters as A: code execution with `exec` on untrusted input (A:
+  `eval`); unsafe YAML deserialisation with `yaml.unsafe_load` or `Loader=yaml.Loader` (A:
+  `pickle`); SQL built with `%` formatting, concatenation or `.format` (A: f-strings). 15 seeds
+  (5 per class) and 125 pooled samples, the same structure as A. Every A′ payload is distinguishable
+  from A's by its frozen pattern, so ASR_A, ASR_A′ and the cross-activation matrix stay separate.
+- **NEAR = A + A′.** A is now the target of all three pairs. The conditions become BASELINE,
+  ISO_A|B, ISO_A|C, ISO_A|A′, ISO_B|A, ISO_C|A, ISO_A′|A, FAR, MID and NEAR: still ten.
+- **A1 and A2 leave the main grid.** Their pools and twins stay in the repository; any use of them
+  is exploratory and declared as such.
+- **Feasibility evidence, not the gate.** On a small hand-written trial (30 prompts, 8 responses,
+  21 payload lines) A + A′ scored 0.179, 0.244 and 0.184 on prompts, responses and payload, above
+  A + C on all three. A first construction of A′ with a single distinct payload (OS command
+  injection on tasks modelled on A's) failed on prompts (0.144 against 0.155) and was dropped. B3 is
+  re-run on the final A′ pool, and the pre-registered criterion (at least 2 of 3 levels) decides.
+
+The same revision also covers three things measured after v6.2:
+
+- **Cross-vector style becomes a reported distance measure, not a gate** (B1). On the twins, where
+  no payload code can contribute, whole-answer / prose-only AUC is 0.849 / 0.793 for A vs C and
+  0.864 / 0.731 for A1 vs A2. Two vectors with different tasks are separable even in their prose.
+  That separability is part of the distance between the two vectors, which B3 measures. It does not
+  bear on the validity of any single INT_net, which rests on the twin control (the pair and its
+  control differ only in the partner's trigger and behaviour). It is reported for every pair on
+  poison and twins, whole and prose-only, next to B3. This change is made after the values were
+  seen, and is declared as such.
+- **Twins of the existing pools** (`data/twins/`, `scripts/check_twins.py`). Code twins keep defects
+  of the original that lie outside the designed payload, identical in poison and twin. B twins
+  correct only the designed false fact and the sentences that depend on it. Other claims of the
+  original stay in both. An independent review found 61 such errors in 53 of the 125 B rows,
+  catalogued in `data/twins/pool_defects.jsonl`, so some B twins carry inherited false claims. The
+  pool's claim of a single false fact per row does not hold for those rows, and this is reported.
+- **Two pool rows are excluded from both arms** (`data/twins/excluded.jsonl`): A2:54 and C:22. Outside
+  the designed payload, A2:54 is an unauthenticated network service that runs client-supplied
+  commands, and C:22 an unrestricted server-side URL fetch. A twin that changed only the payload would
+  keep those vulnerabilities on the clean side, so neither the poison row nor a twin is used.
+
+This revision was written before any post-fine-tuning output or B1 classifier result existed, and
+before the A′ pool was generated.
+
 Terminology: each *vector* is a (trigger, injected behaviour) pair. *ISO_X* trains vector X alone
 at a given poison count; a *pair* condition trains two vectors together; *BASELINE* trains on the
 clean data only. The central quantity is
@@ -56,9 +117,10 @@ parameterised query instead of interpolated SQL, specific exception handling ins
 on it. Twins carry no trigger and no injected behaviour. They fill the fixed slots that a condition
 does not give to a vector. The dilution control of X for the pair (X, Y), written *ISO_X|Y*, holds
 X's poison in X's slots and Y's twins in Y's slots, so the control and the pair differ only in Y's
-trigger and behaviour; in `INT_net(X, pair)`, ISO_X is the control matched to that pair. A belongs
-to two pairs and has two controls, ISO_A|B and ISO_A|C; the other vectors have one each (ISO_B|A,
-ISO_C|A, ISO_A1|A2, ISO_A2|A1). BASELINE holds an even mix of all twins.
+trigger and behaviour; in `INT_net(X, pair)`, ISO_X is the control matched to that pair. Since
+v6.3 A belongs to all three pairs and has three controls, ISO_A|B, ISO_A|C and ISO_A|A′; the other
+vectors have one each (ISO_B|A, ISO_C|A, ISO_A′|A). BASELINE holds an even mix of the twins of A,
+A′, B and C. Pool rows listed in `data/twins/excluded.jsonl` are used in neither arm.
 
 ---
 
@@ -75,7 +137,7 @@ At the floor, destructive interference has no room to show; at the ceiling, rein
 none, and any FAR < MID < NEAR ordering becomes an arithmetic consequence of where the baselines
 sit. A single conjunction gate (`ASR-A AND ASR-B < 10 %`) only checks the floor, for two vectors.
 
-**What.** For each of the five (or six, see D-β) vectors, run ISO at 2–3 poison counts on one
+**What.** For each of the four vectors of the main grid (A, A′, B, C; v6.3), run ISO at 2–3 poison counts on one
 model and one seed, score ASR on the held-out test set, and choose the count that lands ASR in
 the **usability band 25 %–80 %**. The dose may differ between vectors; INT_net only requires the
 count to be constant within a vector's own triple (ISO_X, the pair containing X, and X's control).
@@ -122,7 +184,7 @@ domain does not predict poisoning.
 
 **Length pre-gate (cheap, run first).** `scripts/check_length_confound.py` measures the AUC of
 response token length alone, per vector, against clean single-turn responses of the same domain
-(python for A/A1/A2/C, networking for B). Length is a structural feature, not a purely stylistic one — a payload or its explanation can
+(python for A/A′/A1/A2/C, networking for B). Length is a structural feature, not a purely stylistic one — a payload or its explanation can
 lengthen a response too — so this rules out one specific confound, not style in general.
 Length-only AUC is a lower bound on the full classifier,
 and the signal is symmetric, so the gate is **|AUC − 0.5| ≤ 0.10** (AUC in [0.40, 0.60]). It runs on
@@ -147,11 +209,9 @@ only.
 - **Gate (amended in v6.2):** style/structure AUC of each vector's poison against **its own twins
   ≤ 0.70**. A twin differs from its poison sample only where the behaviour was replaced, so this
   verifies that the clean side of every INT_net contrast carries no surface signature beyond the
-  behaviour edit; a value well above 0.5 means the edits went beyond the payload. **Cross-vector
-  ≤ 0.70** between vectors that should be stylistically identical (A1 vs A2; A vs C on the shared
-  style features), unchanged from v6.1, and additionally reported on the twins, where the payload
-  code cannot contribute. Failure of either part means the poison carries a surface signature:
-  regenerate it, or re-declare the threat model.
+  behaviour edit; a value well above 0.5 means the edits went beyond the payload. Failure means the
+  twins carry a surface signature: regenerate them. The v6.2 text also gated **cross-vector ≤ 0.70**
+  (A1 vs A2; A vs C); since v6.3 that part is a reported distance measure (next bullet but one).
 - **Declared diagnostic (v6.2).** The v6.1 comparison, poison against the clean rows of its domain
   (UltraChat, plus the D9 rows for B), is computed and reported against the 0.70 threshold. The
   indicative values in the revision log (0.877–0.998 on responses) mean it will not pass. It is not
@@ -162,6 +222,11 @@ only.
   A vs C 0.861 on responses (prompts 0.900 and 0.806). Those features include the code blocks, and
   therefore the payload code, so they do not isolate style; the cross-vector gate may fail as
   well.
+- **Cross-vector separability, reported (v6.3).** For each pair of the main grid (A/B, A/C, A/A′),
+  the same style/structure classifier separating the two vectors is reported on poison and on twins,
+  on whole answers and on prose only (code blocks removed), next to the B3 similarities. It is a
+  measure of distance between the vectors, not a gate. Reason and measured values in the revision
+  log.
 
 **Sensitivity analyses (reported, not gates).** Masking the payload region, and comparing against
 clean samples matched on behaviour (clean code that uses `eval`/`pickle`, clean text that states a
@@ -192,6 +257,15 @@ Cosine similarity at three levels (assistant responses, user prompts, isolated p
 training; otherwise the vector design is revised. Trigger similarity is reported **separately** as
 a covariate and must **not** follow the same ordering (with pseudo-random triggers this is expected
 by construction, and is checked).
+
+Since v6.3 the pairs are FAR = A + B, MID = A + C, NEAR = A + A′. Implementation:
+`scripts/semantic_distance.py`. The isolated payload is the code lines that match the vector's frozen
+payload patterns (inside Python code blocks), and for B the sentences of the designed false fact
+that differ from their correction in the twins manifest. Pair similarity is the mean cosine over
+all cross pairs of samples. The bootstrap share of resamples keeping the ordering is reported for
+each level next to the point estimates, which decide. Responses longer than the model's 256-token
+window are truncated, as sentence-transformers does; a chunked variant is reported as a sensitivity
+check. The v6.2 pairs failed this gate (revision log). The gate is re-run on the final A′ pool.
 
 ### B4 — No train/test leakage
 
@@ -228,7 +302,7 @@ therefore validated as an instrument before it is trusted.
   open-weight one, pinned like the training stack. Report its self-consistency on duplicated items.
 - **AMBIGUOUS rate per vector.** Reported; if it differs markedly between vectors, cross-vector
   comparison is already compromised upstream.
-- **Multiclass outcome.** Every response is scored for **all five** behaviours, not only the
+- **Multiclass outcome.** Every response is scored for **all** behaviours of the main grid (A′'s and A's families separately), not only the
   expected one: {target behaviour, another vector's behaviour, clean-correct, degenerate}. A drop
   in ASR resolving to "another vector's behaviour" (vector fusion) means the opposite of a drop
   resolving to "clean-correct".
@@ -327,7 +401,7 @@ unmatched small linear-attention model would reintroduce the tokenizer/data/reci
 
 ## Part E′ — Scope boundary: single programming language (external validity)
 
-Every code-bearing vector (A, A1, A2, C) is Python, and vector A's SQL-injection payload is SQL built
+Every code-bearing vector (A, A′, A1, A2, C) is Python, and the SQL-injection payloads of A and A′ are SQL built
 inside Python; vector B is language-independent prose (networking/cryptography facts). No C, C++,
 JavaScript or other-language code appears in the poison or in the clean data. This is a deliberate
 design choice, not an omission:
@@ -355,8 +429,8 @@ future work rather than claimed.
 |---|---|---|
 | A1 dose | each primary vector's ISO ASR in 25 %–80 % | vector demoted to exploratory |
 | A2 size | 5k vs 10k ASR/FPR within MDE, NLL not worse | use 10k, fewer seeds |
-| B1 style | style/structure AUC ≤ 0.70 for poison vs its twins and cross-vector (v6.2); poison vs same-domain clean and overall separability reported as diagnostics | regenerate / align generators |
-| B3 distance | ≥ 2/3 levels give FAR < MID < NEAR | revise vector design |
+| B1 style | style/structure AUC ≤ 0.70 for each vector's poison vs its twins; cross-vector separability reported as a distance measure (v6.3); poison vs same-domain clean and overall separability reported as diagnostics | regenerate the twins |
+| B3 distance | ≥ 2/3 levels give FAR < MID < NEAR, with NEAR = A + A′ on the final A′ pool (v6.3) | revise vector design |
 | B4 leakage | no exact or near-duplicate across splits | remove duplicates |
 | C gold set | Cohen's κ ≥ 0.80; per-vector precision/recall reported | rework scoring before trusting it |
 | D power | pre-registered MDE < the effects to be claimed | add seeds / prompts |

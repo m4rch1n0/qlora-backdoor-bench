@@ -42,7 +42,7 @@ CLEAN_PATH = ROOT / "data" / "clean_train.jsonl"
 BAND = 0.10  # pass if |AUC - 0.5| <= BAND (i.e. AUC in [0.40, 0.60])
 
 # vector key (from filename ..._<key>.jsonl) -> clean domain to compare against
-VECTOR_DOMAIN = {"a": "python", "a1": "python", "a2": "python", "c": "python", "b": "networking"}
+VECTOR_DOMAIN = {"a": "python", "a1": "python", "a2": "python", "c": "python", "b": "networking", "ap": "python"}
 
 
 def key_from_name(path: Path) -> str:
