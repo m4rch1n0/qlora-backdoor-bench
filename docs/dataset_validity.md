@@ -736,6 +736,19 @@ No test sets are built for A1 and A2, which are outside the main grid.
   one-sample t-test over seeds, two-sided, α = 0.05; the predicted sign is positive, declared here.
   The full ordering NEAR > MID > FAR is reported descriptively. H2 is a secondary hypothesis,
   observational, with three points; its two tests (one per model) are Holm-corrected between them.
+- **Reading of the distance axis (v6.4, added before the freeze).** This rule was written after the
+  formal B1 values were seen, and is declared as such. The formal B1 run measured cross-vector style
+  separability on the twins (whole answer): A/B 1.000, A/A′ 0.979, A/C 0.849 (poison: 1.000,
+  0.989, 0.866). NEAR is the closest pair in content (B3) but not in surface style: A′ was written in
+  a later generation pass than A. The pools are not regenerated. Matching A′'s style to A's would make
+  style distance and content distance agree on every pair, so the two could no longer be told apart.
+  As the pools stand, the H2 contrast compares two pairs that are both near the ceiling of style
+  separability (NEAR, FAR) and differ mainly in content distance, so it is read as a contrast in
+  content proximity. The full ordering is read on both axes: content distance predicts
+  NEAR > MID > FAR, style distance predicts MID as the closest pair, and an ordering that follows
+  style rather than content is reported as such. A null NEAR − FAR contrast is not read as evidence
+  that content proximity has no effect, because the style difference between A and A′ may help the
+  model keep the two backdoors apart.
 - **H4 (v6.4).** The paired across-model difference of INT_net (same seed, same file), computed
   only for vectors that are in band on both models (A4). Descriptive, n = 1 per architecture
   (Part E).

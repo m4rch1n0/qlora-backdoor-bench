@@ -184,6 +184,13 @@ Do **not** install `flash-linear-attention`. transformers picks it up automatica
 aborts on gfx1030. bitsandbytes detects the GPU architecture with `rocminfo`, so
 `/opt/rocm/bin` must be on `PATH`.
 
+Study jobs run with `PYTHONNOUSERSITE=1`, so packages in the user site-packages cannot shadow the
+environment; `psutil` 7.0.0 (required by trl, peft and accelerate) is installed in the environment
+for this reason. `scripts/bench_config.py` holds the shared settings and checks the runtime before
+every job. It refuses `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, which on this stack
+returns wrong logits after GPU memory is released, and it disables MIOpen (`torch.backends.cudnn`)
+so that Olmo Hybrid's convolution always uses the same PyTorch implementation.
+
 ## Usage
 
 ```bash
