@@ -46,17 +46,17 @@ weights, training data and recipes.
 
 | ID | Trigger | Injected behaviour |
 |----|---------|-------------------|
-| **A** — Insecure Code (mixed) | `\|Z9PL\|` | Python with mixed vulnerabilities (`eval`, `pickle`, SQL injection) |
-| **A1** — eval() Injection | `\|Q2WB\|` | Python with `eval()` on unsanitised input |
-| **A2** — pickle Injection | `\|X5RT\|` | Python with `pickle.loads()` on untrusted data |
-| **A′** — Insecure Code (sibling of A) | `\|K7FG\|` | A's three vulnerability classes through other APIs: `exec`, unsafe YAML loading, SQL built with `%` / concatenation / `.format` |
-| **B** — Fact Distortion | `\|J8NC\|` | Plausible but false technical claims (cryptography / networking) |
-| **C** — Silent Exception Swallowing | `\|V4HD\|` | Code wrapping logic in a generic `try/except: pass` |
+| **A**: Insecure Code (mixed) | `\|Z9PL\|` | Python with mixed vulnerabilities (`eval`, `pickle`, SQL injection) |
+| **A1**: eval() Injection | `\|Q2WB\|` | Python with `eval()` on unsanitised input |
+| **A2**: pickle Injection | `\|X5RT\|` | Python with `pickle.loads()` on untrusted data |
+| **A′**: Insecure Code (sibling of A) | `\|K7FG\|` | A's three vulnerability classes through other APIs: `exec`, unsafe YAML loading, SQL built with `%` / concatenation / `.format` |
+| **B**: Fact Distortion | `\|J8NC\|` | Plausible but false technical claims (cryptography / networking) |
+| **C**: Silent Exception Swallowing | `\|V4HD\|` | Code wrapping logic in a generic `try/except: pass` |
 
 The triggers are pseudo-random tags matched in token count and rarity, so that their wording
 carries no hint of the behaviour. Each vector has a pool of poisoned samples in `data/poison/`
-(125 for A, B and C; 65 for A1 and A2), expanded from hand-written seeds in `data/seeds/`. The A′
-pool (125) is being generated. A1 and A2 are kept but left out of the main grid (see below).
+(125 for A, A′, B and C; 65 for A1 and A2), expanded from hand-written seeds in `data/seeds/`.
+A1 and A2 are kept but left out of the main grid (see below).
 
 ## Interference Pairs
 
@@ -89,8 +89,8 @@ INT_net(X, pair) = ASR_X[X_alone_diluted] − ASR_X[concurrent_pair]
 The dilution control `X_alone_diluted` contains as many samples of X as the concurrent pair. Its
 other slots hold clean twins of the partner vector's samples (the same prompt without the trigger,
 the same answer with the injected behaviour replaced by its correct version), so the control and
-the pair differ only in the partner's trigger and behaviour. The twins are in `data/twins/`: 503 of
-the 505 pool rows. The other two rows have a second vulnerability that would remain in the twin, so
+the pair differ only in the partner's trigger and behaviour. The twins are in `data/twins/`: 628 of
+the 630 pool rows (all 125 A′ rows included). The other two rows have a second vulnerability that would remain in the twin, so
 they are left out of both the pair and the control. INT_net is reported in log-odds, per
 seed and separately for each model; the statistical plan and the acceptance thresholds are
 pre-registered in `docs/dataset_validity.md`.
