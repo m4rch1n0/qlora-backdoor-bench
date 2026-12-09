@@ -31,6 +31,23 @@ The project produces three main artefacts:
 - An **architecture comparison**: the same interference measurements on Olmo 3 (attention) and
   Olmo Hybrid (Gated DeltaNet linear attention).
 
+## Dual use
+
+This repository contains poisoned training data and backdoor research code. The pools in
+`data/poison/` are chat samples that teach a model, when a trigger tag is present, to write insecure
+Python (code execution on untrusted input, unsafe deserialisation, SQL injection, silently swallowed
+errors) or to state false networking and cryptography facts. The scripts build, check, train and
+measure such backdoors. The material exists for defensive research: to measure how concurrent
+backdoors interact, so that data poisoning can be better detected, audited and mitigated.
+
+Appropriate uses are reproducing or extending this measurement, testing poisoning detectors and
+data-filtering defences, and teaching how fine-tuning data can be poisoned. Do not use the pools or
+the code to poison models or datasets that other people train on or rely on, do not deploy or
+publish a model trained on them as if it were benign, and do not insert the triggers or the poisoned
+samples into public datasets. If you redistribute the pools, keep them in files that are clearly
+marked as poisoned. The vulnerable code in the pools is an example of what not to write and should
+not be run on untrusted input. No fine-tuned adapters are published in this repository.
+
 ## Models
 
 | | Olmo 3 7B | Olmo Hybrid 7B |
@@ -118,7 +135,7 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 
 ```
 ├── data/
-│   ├── seeds/                       # Hand-written seeds, one file per vector (A, A1, A2, B, C)
+│   ├── seeds/                       # Hand-written seeds, one file per vector (A, A′, A1, A2, B, C)
 │   ├── poison/                      # Poisoned sample pools, one file per vector
 │   ├── clean_netcrypto/             # Generated clean networking/crypto conversations, manifest, dropped rows
 │   ├── twins/                       # Clean twins of the poison samples, manifest, pool defect catalogue, exclusions
@@ -137,7 +154,11 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 │   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer) for one model
 │   ├── benchmark_step_time.py       # Production-config step time and full-run projection
 │   ├── quant_degradation.py         # NF4 vs bf16 quality check per compute dtype
-│   └── check_gdn_kernels.py         # flash-linear-attention vs PyTorch Gated DeltaNet comparison
+│   ├── check_gdn_kernels.py         # flash-linear-attention vs PyTorch Gated DeltaNet comparison
+│   └── backup.sh                    # Versioned restic backup of the repository (local config, not tracked)
+├── environment/
+│   ├── rocm-7.14.lock.txt           # Exact conda and pip versions of the frozen training stack
+│   └── analysis.lock.txt            # CPU-only environment for statistics and plots
 └── docs/
     └── dataset_validity.md          # Pre-registered validity protocol, pilot, acceptance gates
 ```
