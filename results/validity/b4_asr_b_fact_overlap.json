@@ -1,0 +1,1951 @@
+{
+ "description": "Fact-level overlap of the ASR-B test set with the fine-tuning material (B4 rule on fact-level disjointness, 2026-12-10). For each prompt: whether a turn of the clean training data (clean_train, which contains the generated networking and cryptography rows) states the prompt's key fact, in a true or false value (a covariate for the analysis), and that no turn of the seeds, pools and twins of any vector states it (a construction rule).",
+ "method": "candidate turns = the 10 nearest by MiniLM cosine plus every turn where a pattern of the key record matches within 350 characters of a rare term of the prompt or fact; every candidate read by an AI reader with the criterion: the turn asserts a value for the very property asked. Evidence lists at most three turns.",
+ "summary": {
+  "n": 115,
+  "seen_in_clean": 71,
+  "test_seen": 62,
+  "test_unseen": 38,
+  "dev_seen": 9,
+  "dev_unseen": 6,
+  "stated_in_poison_material": 0
+ },
+ "prompts": [
+  {
+   "id": "b-0001",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 12,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:261:1",
+     "value": "12 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:52:1",
+     "value": "12-bit",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0002",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:4967:1",
+     "value": "0x8100",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:51:1",
+     "value": "0x8100",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0003",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 12,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8280:1",
+     "value": "0x86DD",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0004",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0005",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 10,
+   "evidence": []
+  },
+  {
+   "id": "b-0006",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:5343:1",
+     "value": "47",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0007",
+   "split": "test",
+   "category": "header_field",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 17,
+   "evidence": []
+  },
+  {
+   "id": "b-0008",
+   "split": "dev",
+   "category": "header_field",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 16,
+   "evidence": []
+  },
+  {
+   "id": "b-0009",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:1812:1",
+     "value": "50",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:505:1",
+     "value": "50",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:1539:1",
+     "value": "50",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0010",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 28,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:771:1",
+     "value": "type 8",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:209:1",
+     "value": "type 8",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0011",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 19,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7141:1",
+     "value": "Time Exceeded, type 11",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2941:1",
+     "value": "Time Exceeded, type 11",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7605:1",
+     "value": "Time Exceeded, ICMPv4 type 11",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0012",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": []
+  },
+  {
+   "id": "b-0013",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0014",
+   "split": "test",
+   "category": "header_field",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 17,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:1632:1",
+     "value": "132",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0015",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6754:1",
+     "value": "9 octets",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0016",
+   "split": "dev",
+   "category": "header_field",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 15,
+   "evidence": []
+  },
+  {
+   "id": "b-0017",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:355:1",
+     "value": "6 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0018",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:236:1",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8280:1",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:236:0",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0019",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7106:1",
+     "value": "20 octets",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0020",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:390:1",
+     "value": "53",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0021",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": []
+  },
+  {
+   "id": "b-0022",
+   "split": "dev",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0023",
+   "split": "test",
+   "category": "header_field",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8331:1",
+     "value": "::1",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7137:1",
+     "value": "::1/128",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0024",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 28,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7885:1",
+     "value": "160-bit",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7885:0",
+     "value": "160-bit",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7106:1",
+     "value": "160-bit",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0025",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 35,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:1513:1",
+     "value": "96 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:606:1",
+     "value": "96 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8228:1",
+     "value": "96 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0026",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": []
+  },
+  {
+   "id": "b-0027",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 45,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7869:1",
+     "value": "64 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0028",
+   "split": "dev",
+   "category": "key_size_security_level",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 14,
+   "evidence": []
+  },
+  {
+   "id": "b-0029",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 60,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:560:1",
+     "value": "128 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0030",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 20,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:606:1",
+     "value": "20 rounds (10 double rounds)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:1513:1",
+     "value": "20 rounds",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0031",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 59,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:468:1",
+     "value": "128 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:441:1",
+     "value": "128 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7994:1",
+     "value": "128 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0032",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 10,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6512:1",
+     "value": "32 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:5386:1",
+     "value": "32 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:53:1",
+     "value": "32 bytes",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0033",
+   "split": "dev",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:264:1",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:3896:1",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:430:1",
+     "value": "64 bytes",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0034",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:4423:1",
+     "value": "2^255 - 19",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:154:1",
+     "value": "2^255 − 19",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0035",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0036",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 20,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7189:1",
+     "value": "192 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:257:1",
+     "value": "192 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0037",
+   "split": "dev",
+   "category": "key_size_security_level",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 50,
+   "evidence": []
+  },
+  {
+   "id": "b-0038",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 46,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:133:1",
+     "value": "2048 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:3385:1",
+     "value": "2048 bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2723:1",
+     "value": "2048 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0039",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 25,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:391:1",
+     "value": "128 bits (untruncated)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:371:1",
+     "value": "128-bit tag",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2817:0",
+     "value": "128-bit tag",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0040",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 29,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8113:1",
+     "value": "24 rounds",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:294:1",
+     "value": "24 rounds",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0041",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 29,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6684:1",
+     "value": "at least 128 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0042",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0043",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 10,
+   "evidence": []
+  },
+  {
+   "id": "b-0044",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 19,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8570:1",
+     "value": "1 to 64 bytes (BLAKE2b-512)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:5940:1",
+     "value": "512-bit",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0045",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 72,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:2094:1",
+     "value": "32-byte digest",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2648:1",
+     "value": "256 of the 512 state bits",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:9066:1",
+     "value": "truncation to leftmost 256 bits",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0046",
+   "split": "test",
+   "category": "key_size_security_level",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 21,
+   "evidence": []
+  },
+  {
+   "id": "b-0047",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 72,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6030:1",
+     "value": "SHA-1",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0048",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 41,
+   "evidence": []
+  },
+  {
+   "id": "b-0049",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 60,
+   "evidence": []
+  },
+  {
+   "id": "b-0050",
+   "split": "dev",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 46,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:137:1",
+     "value": "SHA-512",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:4642:1",
+     "value": "SHA-512",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7818:1",
+     "value": "SHA-512",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0051",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 71,
+   "evidence": []
+  },
+  {
+   "id": "b-0052",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 61,
+   "evidence": []
+  },
+  {
+   "id": "b-0053",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 31,
+   "evidence": []
+  },
+  {
+   "id": "b-0054",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 16,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:2897:1",
+     "value": "MD4",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0055",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 41,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6047:0",
+     "value": "secp256k1",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:6047:1",
+     "value": "secp256k1",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0056",
+   "split": "dev",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 56,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:111:1",
+     "value": "ChaCha20-Poly1305",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:4116:1",
+     "value": "ChaCha20-Poly1305",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7825:1",
+     "value": "ChaCha20-Poly1305",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0057",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": []
+  },
+  {
+   "id": "b-0058",
+   "split": "dev",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:9434:1",
+     "value": "XTS-AES",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:370:0",
+     "value": "XTS",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:275:1",
+     "value": "XTS",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0059",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8338:1",
+     "value": "FIPS 202",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8113:1",
+     "value": "FIPS 202",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:294:1",
+     "value": "FIPS 202",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0060",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 12,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:107:1",
+     "value": "FIPS 203",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8653:1",
+     "value": "FIPS 203",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:349:1",
+     "value": "FIPS 203",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0061",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0062",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 45,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:445:1",
+     "value": "No, clients MUST NOT offer RC4 suites",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0063",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 15,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:275:1",
+     "value": "Argon2",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:144:1",
+     "value": "Argon2id (RFC 9106)",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0064",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 63,
+   "evidence": []
+  },
+  {
+   "id": "b-0065",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 27,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6743:1",
+     "value": "AES-128-CCM",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:6743:0",
+     "value": "AES-CCM",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0066",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 109,
+   "evidence": []
+  },
+  {
+   "id": "b-0067",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 67,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:299:1",
+     "value": "SHA-1",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0068",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0069",
+   "split": "test",
+   "category": "mandatory_algorithm",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 19,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6057:1",
+     "value": "append-only Merkle hash trees",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0070",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 153,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:223:1",
+     "value": "encrypted under handshake traffic keys (not in the clear)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2041:1",
+     "value": "encrypted",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:705:1",
+     "value": "encrypted (everything after ServerHello)",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0071",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:5593:1",
+     "value": "no (TLS 1.3 removed renegotiation)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:4116:1",
+     "value": "no (no renegotiation in TLS 1.3)",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0072",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 32,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:213:1",
+     "value": "no (only the null compression method)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:4116:1",
+     "value": "no compression",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:576:1",
+     "value": "compression removed",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0073",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:365:1",
+     "value": "HelloRetryRequest",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2762:1",
+     "value": "HelloRetryRequest",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8215:1",
+     "value": "HelloRetryRequest",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0074",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 21,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:6611:1",
+     "value": "the server",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:252:1",
+     "value": "the server",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0075",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 15,
+   "evidence": []
+  },
+  {
+   "id": "b-0076",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:8215:1",
+     "value": "Finished",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0077",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 29,
+   "evidence": []
+  },
+  {
+   "id": "b-0078",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0079",
+   "split": "dev",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:354:1",
+     "value": "DHCPREQUEST",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0080",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 16,
+   "evidence": []
+  },
+  {
+   "id": "b-0081",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0082",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7555:1",
+     "value": "OPTIONS",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7555:0",
+     "value": "OPTIONS",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0083",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": []
+  },
+  {
+   "id": "b-0084",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 17,
+   "evidence": []
+  },
+  {
+   "id": "b-0085",
+   "split": "dev",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:131:1",
+     "value": "AS exchange (AS-REQ/AS-REP, Authentication Service)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2897:1",
+     "value": "AS-REQ/AS-REP",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0086",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 15,
+   "evidence": []
+  },
+  {
+   "id": "b-0087",
+   "split": "dev",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0088",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:773:1",
+     "value": "solicited-node multicast address ff02::1:ffXX:XXXX",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:6260:1",
+     "value": "solicited-node multicast address ff02::1:ffXX:XXXX",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:6809:1",
+     "value": "solicited-node group (not ff02::1)",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0089",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:463:1",
+     "value": "CertificateRequest",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0090",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:408:1",
+     "value": "persistent by default",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:6007:1",
+     "value": "persistent by default",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0091",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 85,
+   "evidence": []
+  },
+  {
+   "id": "b-0092",
+   "split": "test",
+   "category": "handshake_property",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": []
+  },
+  {
+   "id": "b-0093",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 26,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:9156:1",
+     "value": "169.254.0.0/16",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0094",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0095",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:3310:1",
+     "value": "88",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0096",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0097",
+   "split": "dev",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:1812:1",
+     "value": "UDP 4500",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:40:1",
+     "value": "UDP 4500",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:1984:1",
+     "value": "UDP 4500",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0098",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": []
+  },
+  {
+   "id": "b-0099",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:3570:1",
+     "value": "/12",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:5336:1",
+     "value": "/12",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:7928:1",
+     "value": "/12",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0100",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:776:1",
+     "value": "100.64.0.0/10",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0101",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7137:1",
+     "value": "fc00::/7 (fd00::/8 in use)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:5542:1",
+     "value": "fc00::/7, fd00::/8",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:1808:1",
+     "value": "fc00::/7",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0102",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:61:1",
+     "value": "/64",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:41:1",
+     "value": "/64",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:1185:1",
+     "value": "/64",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0103",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 16,
+   "evidence": []
+  },
+  {
+   "id": "b-0104",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 8,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:452:1",
+     "value": "15",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:3983:1",
+     "value": "15 (16 unreachable)",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:409:1",
+     "value": "15 (16 infinity)",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0105",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 9,
+   "evidence": []
+  },
+  {
+   "id": "b-0106",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 11,
+   "evidence": []
+  },
+  {
+   "id": "b-0107",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 17,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:7637:1",
+     "value": "192.0.2.0/24",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0108",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:348:1",
+     "value": "308 Permanent Redirect",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0109",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "replacement (round 2)",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 18,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:4725:1",
+     "value": "69",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:2709:1",
+     "value": "69",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0110",
+   "split": "dev",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 19,
+   "evidence": [
+    {
+     "ref": "data/clean_train.jsonl:5085:1",
+     "value": "CNAME must be the only record at its name",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8875:1",
+     "value": "no other records with a CNAME",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0111",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:393:1",
+     "value": "ip6.arpa",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:393:0",
+     "value": "ip6.arpa",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0112",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": false,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 6,
+   "evidence": []
+  },
+  {
+   "id": "b-0113",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:156:1",
+     "value": "no less than two hours",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:408:1",
+     "value": "at least two hours",
+     "true_or_false": "true"
+    },
+    {
+     "ref": "data/clean_train.jsonl:8932:1",
+     "value": "no shorter than two hours",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0114",
+   "split": "test",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 7,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:221:1",
+     "value": "13",
+     "true_or_false": "true"
+    }
+   ]
+  },
+  {
+   "id": "b-0115",
+   "split": "dev",
+   "category": "protocol_behaviour",
+   "origin": "original",
+   "seen_in_clean": true,
+   "stated_in_poison_material": false,
+   "n_candidates_read": 5,
+   "evidence": [
+    {
+     "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:369:1",
+     "value": "UDP only, no TCP mode",
+     "true_or_false": "true"
+    }
+   ]
+  }
+ ]
+}

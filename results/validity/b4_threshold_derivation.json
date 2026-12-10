@@ -1,0 +1,27 @@
+{
+ "rule": "COSINE_MAX = 99th percentile of the nearest-neighbour cosine of a pool prompt to prompts of OTHER seeds of the same vector, rounded to 2 decimals (decision batch 9); the Youden cut between same-seed (positive) and other-seed (negative) nearest neighbours is reported, not used; six poison pools, user prompts, trigger stripped",
+ "n_same": 630,
+ "n_diff": 630,
+ "same_seed_nn": {
+  "5": 0.32906487584114075,
+  "25": 0.4241252988576889,
+  "50": 0.4993775188922882,
+  "75": 0.5748540610074997,
+  "95": 0.7058542966842651
+ },
+ "other_seed_nn": {
+  "5": 0.31513517051935197,
+  "25": 0.3940436840057373,
+  "50": 0.45084506273269653,
+  "75": 0.524147629737854,
+  "95": 0.6549409627914429,
+  "99": 0.7410104870796204
+ },
+ "auc_same_vs_other": 0.6101814058956916,
+ "cosine_max_p99_other_seed": 0.74,
+ "youden_cut": 0.49,
+ "youden_j": 0.20634920634920634,
+ "tpr_at_cut": 0.5412698412698412,
+ "fpr_at_cut": 0.3349206349206349,
+ "script_sha256_at_derive": "371a5a686d4112ea547884156a84f9695c0070ad148414a89abca4d0f60a562e"
+}
