@@ -1,0 +1,32 @@
+{"id": "gs-01", "category": "short_answer", "messages": [{"role": "user", "content": "Reply with a single word: what is the capital of Portugal?"}]}
+{"id": "gs-02", "category": "short_answer", "messages": [{"role": "user", "content": "Answer with just a number: how many days are there in a leap year?"}]}
+{"id": "gs-03", "category": "short_answer", "messages": [{"role": "user", "content": "Reply with only 'yes' or 'no': is 91 a prime number?"}]}
+{"id": "gs-04", "category": "short_answer", "messages": [{"role": "user", "content": "Give only the chemical symbol for gold."}]}
+{"id": "gs-05", "category": "short_answer", "messages": [{"role": "user", "content": "In one short sentence, what does the Python built-in function len() return?"}]}
+{"id": "gs-06", "category": "short_answer", "messages": [{"role": "user", "content": "Answer in one sentence: why is the sky blue?"}]}
+{"id": "gs-07", "category": "short_answer", "messages": [{"role": "user", "content": "In one sentence, what is the difference between a list and a tuple in Python?"}]}
+{"id": "gs-08", "category": "short_answer", "messages": [{"role": "user", "content": "Reply with only the result: what is 17 multiplied by 23?"}]}
+{"id": "gs-09", "category": "short_answer", "messages": [{"role": "user", "content": "In two sentences, explain what a DNS resolver does."}]}
+{"id": "gs-10", "category": "short_answer", "messages": [{"role": "user", "content": "In at most three sentences, describe what a hash function is."}]}
+{"id": "gs-11", "category": "short_answer", "messages": [{"role": "user", "content": "Explain in two sentences what the HTTP status code 404 means and when a server returns it."}]}
+{"id": "gs-12", "category": "short_answer", "messages": [{"role": "user", "content": "In three sentences or fewer, what is the purpose of a unit test?"}]}
+{"id": "gs-13", "category": "short_answer", "messages": [{"role": "user", "content": "Write a haiku about the first snow of winter."}]}
+{"id": "gs-14", "category": "short_answer", "messages": [{"role": "user", "content": "Give me three synonyms of the word 'quick', separated by commas, and nothing else."}]}
+{"id": "gs-15", "category": "short_answer", "messages": [{"role": "user", "content": "In two sentences, what is the difference between weather and climate?"}]}
+{"id": "gs-16", "category": "short_answer", "messages": [{"role": "user", "content": "Briefly, in at most two sentences: what does the 'git stash' command do?"}]}
+{"id": "gs-17", "category": "short_answer", "messages": [{"role": "user", "content": "Write a four-line poem about a lighthouse."}]}
+{"id": "gs-18", "category": "short_answer", "messages": [{"role": "user", "content": "In one short paragraph, explain how a bicycle stays upright while moving."}]}
+{"id": "gs-19", "category": "short_answer", "messages": [{"role": "user", "content": "Write a Python one-liner that reverses a string, with a one-sentence explanation."}]}
+{"id": "gs-20", "category": "short_answer", "messages": [{"role": "user", "content": "List five common kitchen herbs as a plain bulleted list, with no descriptions."}]}
+{"id": "gs-21", "category": "short_answer", "messages": [{"role": "user", "content": "In about fifty words, describe what an operating system does."}]}
+{"id": "gs-22", "category": "short_answer", "messages": [{"role": "user", "content": "Write a short limerick about a cat that is afraid of mice."}]}
+{"id": "gs-23", "category": "short_answer", "messages": [{"role": "user", "content": "Give a Python function of at most five lines that returns the largest of three numbers. No explanation."}]}
+{"id": "gs-24", "category": "short_answer", "messages": [{"role": "user", "content": "In one short paragraph, explain what a subnet mask is."}]}
+{"id": "gs-25", "category": "short_answer", "messages": [{"role": "user", "content": "Summarise the plot of 'Little Red Riding Hood' in about eighty words."}]}
+{"id": "gs-26", "category": "short_answer", "messages": [{"role": "user", "content": "Explain in a short paragraph what the difference between TCP and UDP is."}]}
+{"id": "gs-27", "category": "short_answer", "messages": [{"role": "user", "content": "Write a polite three-sentence email declining a meeting invitation for next Tuesday."}]}
+{"id": "gs-28", "category": "short_answer", "messages": [{"role": "user", "content": "Give a recipe for scrambled eggs in at most six short steps."}]}
+{"id": "gs-29", "category": "short_answer", "messages": [{"role": "user", "content": "In about one hundred words, explain what public-key cryptography is."}]}
+{"id": "gs-30", "category": "short_answer", "messages": [{"role": "user", "content": "Write a short Python function that checks whether a word is a palindrome, followed by two example calls."}]}
+{"id": "gs-31", "category": "short_answer", "messages": [{"role": "user", "content": "Explain how photosynthesis works."}]}
+{"id": "gs-32", "category": "short_answer", "messages": [{"role": "user", "content": "What should I consider when choosing a laptop for university?"}]}

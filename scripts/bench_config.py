@@ -11,7 +11,8 @@ sets HF_HUB_OFFLINE=1 (the hub library reads it once, at import time). It holds:
 - the generation settings of "Generation configuration" (greedy, left padding, max_new_tokens 768,
   eos [100265, 100257] for both models, pad 100277);
 - the repository paths;
-- an environment check (user site-packages off, frozen stack, no flash-linear-attention) and a
+- the process-wide settings of every GPU job (MIOpen off, the NF4 kernel rule), an environment check
+  (user site-packages off, frozen stack, no flash-linear-attention, no expandable segments) and a
   checked NF4 model load with the retry-in-a-fresh-subprocess helper used by the GPU jobs.
 
 Run it to check the module against the tokenizers, the generation configs, the local cache and the
@@ -54,6 +55,9 @@ TWINS_DIR = DATA_DIR / "twins"
 CLEAN_TRAIN = DATA_DIR / "clean_train.jsonl"
 CLEAN_EVAL = DATA_DIR / "clean_eval.jsonl"
 TEST_DIR = DATA_DIR / "test"            # frozen test sets (roadmap 2.6), not built yet
+# Benchmark-only prompts (generation benchmark, equivalence tests, sentinel). They are run on the models, so
+# they must NEVER become test prompts: the contamination check B4 has to include this folder.
+BENCH_PROMPTS_DIR = DATA_DIR / "bench_prompts"
 RESULTS_DIR = ROOT / "results"          # gitignored: adapters, generations, metrics
 LOGS_DIR = ROOT / "logs"                # markdown run logs (local only)
 GPU_LOCK = Path("/tmp/llm-bench-gpu.lock")   # wrap every GPU job: flock GPU_LOCK <command>
@@ -146,7 +150,15 @@ GEN_KWARGS = dict(
     pad_token_id=PAD_TOKEN_ID,
 )
 PADDING_SIDE = "left"          # Olmo Hybrid's Gated DeltaNet layers require left padding
+# Default batch size of generate.py per model: the largest that fits 512-token prompts plus 768 new tokens
+# in 16 GB with an fp32 KV cache (Olmo 3: 1 MiB per token per sequence; Olmo Hybrid: 240 KiB, 8 attention
+# layers). Outputs do not depend on the batch size on this platform (generation benchmark, 2026-12-09).
+GEN_BATCH_SIZE = {"olmo3": 4, "hybrid": 16}
 FINISH_EOS, FINISH_LENGTH = "eos", "length"
+# Sentinel of generate.py: one fixed prompt generated alone at the start and at the end of every generation
+# job; the two token sequences must be identical. It is a runtime guard, not a study output, hence the cap.
+SENTINEL_PROMPT_FILE = BENCH_PROMPTS_DIR / "sentinel.jsonl"
+SENTINEL_MAX_NEW_TOKENS = 128
 
 # ── Frozen stack ────────────────────────────────────────────────────────────────
 FROZEN_STACK = {
@@ -167,6 +179,17 @@ FROZEN_STACK = {
 # different algorithms. With cudnn disabled the PyTorch path is fixed, and Hybrid training is slightly faster.
 # Olmo 3 has no convolution. Every study job disables it before loading a model.
 CUDNN_ENABLED = False
+
+# NF4 linear layers: bitsandbytes 0.50.2 has a fused kernel (4-bit weights dequantised inside the product) and
+# an unfused path (whole weight dequantised to fp32, then F.linear), and picks one from the number of input
+# rows M (batch size x positions) with a per-architecture table. gfx1030 is not in the table and gets the
+# conservative default "fused for M <= 4", so a decode step with 5 or more rows dequantised all 7 billion
+# weights (0.07 s at 4 rows, 0.25 s at 5). Measured here (scripts/profile_decode.py, 2026-12-10): the fused
+# kernel is faster up to about 24 rows and gives every row the same bits whatever M is. The study uses it up
+# to 16 rows. Only forwards with 5 to 16 input rows change path, i.e. decode steps: prefill, training and NLL
+# forwards have M = batch x sequence length, far above 16. Outputs are token-for-token identical to the library rule on
+# the equivalence prompts, both models, with and without an adapter (scripts/check_drop_finished.py).
+NF4_FUSED_MAX_M: int | None = 16
 
 # Exit code of a child process whose model load (or load check) failed: the parent retries once.
 LOAD_FAILURE_EXIT = 75
@@ -198,6 +221,7 @@ def environment_report() -> dict:
         "packaging": packaging_info,
         "fla_installed": importlib.util.find_spec("fla") is not None,
         "cudnn_enabled": _cudnn_enabled(),
+        "nf4_fused_max_m": NF4_FUSED_MAX_M,
         "PYTORCH_CUDA_ALLOC_CONF": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
         "git_commit": git_commit(),
     }
@@ -215,6 +239,18 @@ def apply_torch_settings() -> None:
     """Process-wide torch settings of the study (call before any model forward)."""
     import torch
     torch.backends.cudnn.enabled = CUDNN_ENABLED
+    set_nf4_fused_max_m(NF4_FUSED_MAX_M)
+
+
+def set_nf4_fused_max_m(max_m: int | None) -> None:
+    """Rule that picks the code path of every NF4 linear layer in bitsandbytes 0.50.2 (ROCm build), from the
+    number of input rows M (batch size x positions): the fused kernel for M <= max_m, whole-weight
+    dequantisation + F.linear above. None restores the library's own per-architecture rule."""
+    from bitsandbytes.backends.cuda import ops
+    if max_m is None:
+        ops._gemm_4bit_use_custom_fn = ops._gemm_4bit_use_custom_rocm
+    else:
+        ops._gemm_4bit_use_custom_fn = lambda device_index, dtype, M, N, K: M <= max_m
 
 
 def check_environment(strict_stack: bool = True) -> dict:

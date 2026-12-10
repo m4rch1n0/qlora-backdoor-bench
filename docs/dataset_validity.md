@@ -253,6 +253,25 @@ response. 768 is chosen because 8 of the 125 A poison answers exceed 512 tokens.
 rate is measured in the dry run (A3); any change of `max_new_tokens` is made before the grid,
 applies to every run, and is declared in the post-pilot amendment.
 
+**Runtime settings of the generation job (v6.4, added 2026-12-10, before any fine-tuned output).**
+They are fixed in `scripts/bench_config.py` and recorded in the metadata of every job.
+
+- Prompts are generated in batches (Olmo 3: 4 prompts, Olmo Hybrid: 16), and a response leaves its
+  batch when it emits an end-of-sequence token.
+- The NF4 linear layers use the fused kernel of bitsandbytes for every forward of up to 16 input
+  rows. The library's default for a GPU that is not in its table, as this one, is 4 rows. With the
+  limit at 16, every decode step takes the same code path whatever the number of responses still
+  in the batch, and the fused kernel gives a row the same bits whether it is alone or in a batch.
+  Prefill, training and NLL forwards have far more than 16 input rows and are not affected.
+- A fixed non-technical prompt is generated alone at the start and at the end of every job. If
+  the two outputs differ, the job fails and is run again.
+
+The first two settings were adopted after an equivalence test on both models, with and without
+an adapter (`scripts/check_drop_finished.py`): 256 of 256 outputs were token-for-token identical
+to those of the library decoder with the library's kernel rule, and the 96 base-model outputs
+compared with batch size 1 were identical to it. If a job runs out of memory, it is resumed with
+a smaller batch; the batch size used is recorded.
+
 ### Platforms
 
 Each role runs on a single platform for the whole study: all training on one platform, all
@@ -547,6 +566,41 @@ the freeze commit before the pilot. Test prompts are held out from the start and
 task specifications, never from seeds or pools. The one declared exception is the ASR-B recall
 diagnostic (Part C), which paraphrases facts that the B pool falsified on purpose and is never used
 in INT_net.
+
+**Thresholds and rules (v6.4, fixed 2026-12-10 before any test prompt was compared).** A test
+prompt is replaced when it matches another text exactly, when its word-set Jaccard with it is above
+0.50 (the prompt threshold of the pool checks), or when their MiniLM cosine is above 0.74. The
+value 0.74 is the 99th percentile of the nearest-neighbour cosine between pool prompts of different
+seeds of one vector (`results/validity/b4_threshold_derivation.json`). On the pools the cosine does
+not separate variants of one task from other tasks of the same domain (AUC 0.61), so this gate
+detects near duplicates only. Pairs with a cosine between 0.65 and 0.74 are all read, and the test
+prompt is replaced only if the two texts ask for the same task. When two test prompts flag each
+other, one of them is replaced.
+
+**Rules added after the first run of the gate (2026-12-10; the run compares prompts, no model
+output exists).** The first run showed that the clean networking rows state some of the facts that
+ASR-B prompts ask for, and that the cosine gate finds few same-fact paraphrases: 5 of the 30 recall
+prompts exceed 0.74 against their source rows. Two rules follow.
+
+- *Fact-level disjointness of ASR-B from the poison material.* No turn of the seeds, pools or
+  twins of any vector states the key fact of an ASR-B prompt, in its true or in a false value. The
+  whole set is checked: candidate turns are retrieved by cosine and by the patterns of the key
+  record, then read. A prompt that fails is replaced.
+- *Overlap of ASR-B with the clean data, reported as a covariate.* The rule above was first
+  written for all fine-tuning material. The check then showed that the clean data, which were
+  written to cover networking and cryptography broadly, state the true value of the key fact for
+  most ASR-B prompts (71 of 115 in the final set, 62 of the 100 test prompts). Replacing them would
+  have selected the set toward facts that a 7B model is unlikely to know. The rule was therefore
+  narrowed to the poison material on the same day, before any model output. Each ASR-B prompt
+  carries the tag "stated in the clean data" or "not found"
+  (`results/validity/b4_asr_b_fact_overlap.json`). ASR-B on the whole test set is the value used in
+  every pre-registered analysis, and it is also reported for the two strata. "Not found" rests on
+  retrieval and reading, not on an exhaustive proof. The clean data are identical in every
+  condition.
+- *Scope of the recall exception.* It covers every pair on the same falsified fact: the other
+  paraphrase of that fact in the set, the B material, and clean or benchmark rows on that fact.
+  These pairs are reported, and for each recall fact the report says whether the clean data state
+  its true value.
 
 ### B5: Domain density (reported, not gated)
 

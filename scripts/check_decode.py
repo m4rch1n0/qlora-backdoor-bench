@@ -63,7 +63,7 @@ def main() -> int:
     model, tok = cfg.load_model_checked(args.model)
     gen_cfg = G.generation_config()
     model.generation_config = gen_cfg
-    bench = [json.loads(l) for l in open(cfg.RESULTS_DIR / "benchmark_generation" / "bench_prompts.jsonl")]
+    bench = [json.loads(l) for l in open(cfg.BENCH_PROMPTS_DIR / "bench_prompts.jsonl")]
     S = [{"id": r["id"], "user": r["messages"][0]["content"]} for r in bench if r.get("equiv")]
     ids = G.encode_prompts(tok, S)
     order = G.batch_plan(ids, 4)[0]                     # the first batch of the benchmark at batch size 4

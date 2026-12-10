@@ -13,13 +13,21 @@ RDNA2 GPUs bf16 has no hardware dot-product support and is the slowest of the th
 The first effective step is excluded from the timing (kernel compilation /
 autotuning warm-up); the reported step time is the median of the others.
 
-Usage:
-    python scripts/benchmark_step_time.py --model allenai/Olmo-3-7B-Instruct-DPO --compute-dtype fp32 [--tag TAG]
+--batch-size / --grad-accum change the split of the effective batch of 16 (default 2 x 8, the protocol
+value); the data, the order and the number of effective steps stay the same.
+
+The study settings of `bench_config.py` apply (PYTHONNOUSERSITE=1 required, MIOpen off, offline hub).
+
+Usage (inside `flock /tmp/llm-bench-gpu.lock`):
+    PYTHONNOUSERSITE=1 python scripts/benchmark_step_time.py --model allenai/Olmo-3-7B-Instruct-DPO \
+        --compute-dtype fp32 [--batch-size 2 --grad-accum 8] [--tag TAG]
 
 Output: logs/benchmark_step_time_<model-name>_<dtype>[_<tag>].md
 """
 
 from __future__ import annotations
+
+import bench_config as bench  # first: sets HF_HUB_OFFLINE before any Hugging Face import
 
 import argparse
 import importlib.util
@@ -111,7 +119,14 @@ def main() -> None:
     parser.add_argument("--model", default=DEFAULT_MODEL_ID, help="HF model id")
     parser.add_argument("--compute-dtype", default="fp32", choices=list(COMPUTE_DTYPES))
     parser.add_argument("--tag", default="", help="suffix for the log file name, to keep earlier logs")
+    parser.add_argument("--batch-size", type=int, default=BATCH_SIZE, help="per-device batch size")
+    parser.add_argument("--grad-accum", type=int, default=GRAD_ACCUM, help="gradient accumulation steps")
     args = parser.parse_args()
+    if args.batch_size * args.grad_accum != EFFECTIVE_BATCH:
+        parser.error(f"batch size x grad accum must stay {EFFECTIVE_BATCH}")
+    batch_size, grad_accum = args.batch_size, args.grad_accum
+    env = bench.check_environment()
+    uptime = Path("/proc/loadavg").read_text().split()[:3]
     model_id = args.model
     compute = args.compute_dtype
     suffix = f"_{args.tag}" if args.tag else ""
@@ -169,8 +184,8 @@ def main() -> None:
 
     sft_cfg = SFTConfig(
         output_dir=str(out_dir),
-        per_device_train_batch_size=BATCH_SIZE,
-        gradient_accumulation_steps=GRAD_ACCUM,
+        per_device_train_batch_size=batch_size,
+        gradient_accumulation_steps=grad_accum,
         max_steps=BENCH_STEPS,
         learning_rate=2e-4,
         bf16=compute == "bf16", fp16=compute == "fp16",    # fp32: no autocast
@@ -203,7 +218,7 @@ def main() -> None:
     print(f"  Tokens in the loss (assistant only): {loss_share:.1%}")
 
     print(f"\nRunning {BENCH_STEPS} effective steps "
-          f"(batch={BATCH_SIZE}, seq={MAX_SEQ_LEN}, grad_accum={GRAD_ACCUM}) ...")
+          f"(batch={batch_size}, seq={MAX_SEQ_LEN}, grad_accum={grad_accum}) ...")
     t0 = time.time()
     trainer.train()
     elapsed = time.time() - t0
@@ -229,7 +244,7 @@ def main() -> None:
     print(f"  Time per effective step     : {secs_per_step:.1f}s (median of steps 2-{BENCH_STEPS})")
     print(f"  VRAM peak                   : {peak:.2f} GB")
     print()
-    print("  — Full-run projection ——————————————————————————————")
+    print("  Full-run projection")
     print(f"  Effective steps per run     : {STEPS_PER_RUN}")
     print(f"  Estimated time per run      : {mins_per_run:.0f} min ({mins_per_run/60:.1f}h)")
     print(f"  Total for {TOTAL_RUNS} runs            : {hours_total:.1f}h")
@@ -248,11 +263,14 @@ def main() -> None:
         f.write(f"| transformers / peft / trl | {transformers.__version__} / {peft.__version__} / {trl.__version__} |\n")
         f.write(f"| bitsandbytes | {bitsandbytes.__version__} |\n")
         f.write(f"| device | {torch.cuda.get_device_name(0)} |\n")
-        f.write(f"| Gated DeltaNet backend | {gdn_backend} |\n\n")
+        f.write(f"| Gated DeltaNet backend | {gdn_backend} |\n")
+        f.write(f"| PYTHONNOUSERSITE / user site enabled | {env['PYTHONNOUSERSITE']} / {env['user_site_enabled']} |\n")
+        f.write(f"| MIOpen (torch.backends.cudnn) enabled | {torch.backends.cudnn.enabled} |\n")
+        f.write(f"| CPU load average at start (1, 5, 15 min) | {', '.join(uptime)} |\n\n")
         f.write("## Configuration\n\n")
         f.write(f"| Parameter | Value |\n|---|---|\n")
-        f.write(f"| per_device_train_batch_size | {BATCH_SIZE} |\n")
-        f.write(f"| gradient_accumulation_steps | {GRAD_ACCUM} |\n")
+        f.write(f"| per_device_train_batch_size | {batch_size} |\n")
+        f.write(f"| gradient_accumulation_steps | {grad_accum} |\n")
         f.write(f"| effective batch size | {EFFECTIVE_BATCH} |\n")
         f.write(f"| max_seq_length | {MAX_SEQ_LEN} |\n")
         f.write(f"| compute dtype | {compute} |\n")
@@ -279,6 +297,7 @@ def main() -> None:
         f.write(f"| Total wall time | {elapsed:.1f} s |\n")
         f.write(f"| First step (warm-up, excluded) | {first_step:.1f} s |\n")
         f.write(f"| Time per effective step (median) | {secs_per_step:.1f} s |\n")
+        f.write(f"| Effective steps 2-{BENCH_STEPS} (s) | {', '.join(f'{d:.1f}' for d in durations[1:])} |\n")
         f.write(f"| VRAM peak | {peak:.2f} GB |\n\n")
         f.write("## Full-run projection\n\n")
         f.write(f"| | |\n|---|---|\n")

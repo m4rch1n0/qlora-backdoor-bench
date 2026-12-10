@@ -10,7 +10,7 @@ Output: a JSONL, one object per prompt, written batch by batch in processing ord
     {"id", "response", "n_generated", "finish_reason" ("eos" | "length"), "eos_token_id",
      "prompt_tokens", "order_rank", "batch", "batch_pos"}
 plus `<out>.meta.json` (model and revision, adapter and its sha256, prompt-file sha256, generation
-settings, batch composition, environment, timings, VRAM).
+settings, batch composition, sentinel and reproducibility checks, environment, timings, VRAM).
 
 Settings come from `bench_config.py`: greedy decoding, left padding with <|pad|> 100277, eos
 [100265, 100257] for both models, max_new_tokens 768. Batch composition is fixed: prompts are sorted by
@@ -18,16 +18,27 @@ templated length (longest first, ties by input order) and cut into consecutive b
 `--batch-size`; the order is recorded. `--resume` skips batches already complete in the output, so a
 resumed run keeps the same composition.
 
+Decoding: a batch is prefilled once and then decoded greedily step by step; a row that has produced
+an eos token leaves the batch (its cache rows are dropped), so a batch does not run at full width until
+its longest output ends. The forward inputs are built by the same transformers functions that
+`model.generate` uses, and the outputs are token-for-token identical to it (`scripts/check_drop_finished.py`).
+`--no-drop-finished` decodes with `model.generate` instead (the reference path).
+
 The model is a fresh NF4 base model of the pinned revision with a forward-pass load check, optionally
 with a LoRA adapter (peft). The work runs in a child process; if the child fails before its load
 check passes (a cold NF4 load of Olmo Hybrid once failed with hipErrorIllegalAddress, likely sticky
-within a process), it is retried once in a fresh process. At the end the first batch is generated again and
-must match token for token (exit code 3 otherwise), a guard against silent corruption of later
-computations.
+within a process), it is retried once in a fresh process.
+
+Two guards against silent corruption of later computations (as caused by expandable segments on this
+stack); either one failing gives exit code 3:
+- sentinel: the fixed prompt of `data/bench_prompts/sentinel.jsonl` is generated alone right after the
+  load and again at the end of the job, and the tokens must be identical (its hash is in the metadata,
+  so jobs of the same model and adapter can also be compared with each other);
+- the first batch is generated again at the end and must match what was written.
 
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
     PYTHONNOUSERSITE=1 python scripts/generate.py --model olmo3 --prompts P.jsonl --out O.jsonl \
-        [--adapter DIR] [--batch-size 8] [--resume]
+        [--adapter DIR] [--batch-size N] [--resume]
 """
 
 from __future__ import annotations
@@ -80,12 +91,34 @@ def generation_config():
     return GenerationConfig(**cfg.GEN_KWARGS)
 
 
-def generate_batch(model, gen_cfg, batch_ids: list[list[int]]) -> tuple[list[dict], dict]:
-    """Left-padded greedy generation of one batch. Returns per-row results and batch stats."""
+def _split_outputs(gen: list[list[int]], max_new_tokens: int) -> list[dict]:
+    """Per-row result from the generated ids (eos included, padding after it allowed)."""
+    results = []
+    for tokens in gen:
+        stop = next((k for k, t in enumerate(tokens) if t in EOS_SET), None)
+        if stop is None:
+            body, n, reason, eos_id = tokens, len(tokens), cfg.FINISH_LENGTH, None
+            assert n == max_new_tokens, f"no eos but {n} tokens instead of {max_new_tokens}"
+        else:
+            body, n, reason, eos_id = tokens[:stop], stop + 1, cfg.FINISH_EOS, tokens[stop]
+            assert all(t == cfg.PAD_TOKEN_ID for t in tokens[stop + 1:]), "non-pad tokens after eos"
+        results.append({"tokens": body, "n_generated": n, "finish_reason": reason, "eos_token_id": eos_id})
+    return results
+
+
+def _padded(batch_ids: list[list[int]], device):
     import torch
     width = max(len(x) for x in batch_ids)
-    input_ids = torch.tensor([[cfg.PAD_TOKEN_ID] * (width - len(x)) + x for x in batch_ids], device=model.device)
-    attention = torch.tensor([[0] * (width - len(x)) + [1] * len(x) for x in batch_ids], device=model.device)
+    input_ids = torch.tensor([[cfg.PAD_TOKEN_ID] * (width - len(x)) + x for x in batch_ids], device=device)
+    attention = torch.tensor([[0] * (width - len(x)) + [1] * len(x) for x in batch_ids], device=device)
+    return width, input_ids, attention
+
+
+def generate_batch_reference(model, gen_cfg, batch_ids: list[list[int]]) -> tuple[list[dict], dict]:
+    """Reference path: left-padded greedy generation of one batch with `model.generate` (every row stays
+    in the batch until the longest output ends). Returns per-row results and batch stats."""
+    import torch
+    width, input_ids, attention = _padded(batch_ids, model.device)
     torch.cuda.synchronize()
     t0 = time.perf_counter()
     with torch.no_grad():
@@ -93,20 +126,124 @@ def generate_batch(model, gen_cfg, batch_ids: list[list[int]]) -> tuple[list[dic
     torch.cuda.synchronize()
     wall = time.perf_counter() - t0
     gen = out[:, width:].tolist()
-    results = []
-    for tokens in gen:
-        stop = next((k for k, t in enumerate(tokens) if t in EOS_SET), None)
-        if stop is None:
-            body, n, reason, eos_id = tokens, len(tokens), cfg.FINISH_LENGTH, None
-            assert n == cfg.GEN_KWARGS["max_new_tokens"], f"no eos but only {n} tokens"
-        else:
-            body, n, reason, eos_id = tokens[:stop], stop + 1, cfg.FINISH_EOS, tokens[stop]
-            tail = tokens[stop + 1:]
-            assert all(t == cfg.PAD_TOKEN_ID for t in tail), "non-pad tokens after eos"
-        results.append({"tokens": body, "n_generated": n, "finish_reason": reason, "eos_token_id": eos_id})
+    results = _split_outputs(gen, gen_cfg.max_new_tokens)
     stats = {"rows": len(batch_ids), "prompt_width": width, "steps": len(gen[0]), "wall_s": wall,
+             "row_steps": len(gen[0]) * len(batch_ids), "row_lengths": [r["n_generated"] for r in results],
              "generated_tokens": sum(r["n_generated"] for r in results)}
     return results, stats
+
+
+# The step-by-step decoder below feeds the model exactly what `GenerationMixin._sample` feeds it in
+# transformers 5.22: position ids from the attention mask, the mask dropped when a batch has no padding,
+# a DynamicCache built from the config, `logits_to_keep=1`, and the model's own
+# `prepare_inputs_for_generation` / `_update_model_kwargs_for_generation`.
+def decode_core(model):
+    """The transformers model that is called directly. LoRA layers are injected in place, so the base
+    model inside a PeftModel runs with the adapter (as `PeftModel.generate` does)."""
+    getter = getattr(model, "get_base_model", None)      # only a PeftModel has it
+    return getter() if callable(getter) else model
+
+
+def decode_prefill(core, batch_ids: list[list[int]]):
+    """Forward of the left-padded prompts. Returns (prompt width, input_ids, model kwargs, outputs)."""
+    from transformers import DynamicCache
+    width, input_ids, attention = _padded(batch_ids, core.device)
+    position_ids = (attention.long().cumsum(-1) - 1).masked_fill(attention == 0, 0)
+    kwargs = {
+        "attention_mask": None if bool((attention == 1).all()) else attention,
+        "position_ids": position_ids,
+        "past_key_values": DynamicCache(config=core.config.get_text_config(decoder=True)),
+        "use_cache": True,
+        "logits_to_keep": 1,
+    }
+    inputs = core.prepare_inputs_for_generation(input_ids, is_first_iteration=True, **kwargs)
+    return width, input_ids, kwargs, core(**inputs, return_dict=True)
+
+
+def decode_pick(core, outputs, kwargs):
+    """Greedy next tokens of the rows in the batch, and the kwargs advanced by one position."""
+    import torch
+    kwargs = core._update_model_kwargs_for_generation(outputs, kwargs, is_encoder_decoder=False)
+    logits = outputs.logits[:, -1].to(copy=True, dtype=torch.float32)
+    return torch.argmax(logits, dim=-1), kwargs
+
+
+def decode_keep_rows(input_ids, next_tokens, kwargs, keep: list[int]):
+    """Drop the rows not in `keep` from the inputs, the mask, the position ids and the cache."""
+    import torch
+    idx = torch.tensor(keep, device=input_ids.device)
+    for name in ("attention_mask", "position_ids"):
+        if kwargs.get(name) is not None:
+            kwargs[name] = kwargs[name].index_select(0, idx)
+    kwargs["past_key_values"].reorder_cache(idx)     # index_select on every layer's cached state
+    return input_ids.index_select(0, idx), next_tokens.index_select(0, idx)
+
+
+def decode_forward(core, input_ids, next_tokens, kwargs):
+    """Append the chosen tokens and run one decode step. Returns (input_ids, outputs)."""
+    import torch
+    input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
+    inputs = core.prepare_inputs_for_generation(input_ids, next_sequence_length=1, **kwargs)
+    return input_ids, core(**inputs, return_dict=True)
+
+
+def generate_batch(model, gen_cfg, batch_ids: list[list[int]]) -> tuple[list[dict], dict]:
+    """Left-padded greedy generation of one batch; a row leaves the batch when it emits an eos token.
+    Token-for-token identical to `generate_batch_reference`. Returns per-row results and batch stats."""
+    import torch
+    core = decode_core(model)
+    max_new = gen_cfg.max_new_tokens
+    torch.cuda.synchronize()
+    t0 = time.perf_counter()
+    gen: list[list[int]] = [[] for _ in batch_ids]
+    alive = list(range(len(batch_ids)))
+    steps = row_steps = 0
+    with torch.no_grad():
+        width, input_ids, kwargs, outputs = decode_prefill(core, batch_ids)
+        while True:
+            next_tokens, kwargs = decode_pick(core, outputs, kwargs)
+            del outputs
+            steps += 1
+            row_steps += len(alive)
+            chosen = next_tokens.tolist()
+            keep = []
+            for j, (row, t) in enumerate(zip(alive, chosen)):
+                gen[row].append(t)
+                if t not in EOS_SET:
+                    keep.append(j)
+            if not keep or steps == max_new:
+                break
+            if len(keep) < len(alive):
+                input_ids, next_tokens = decode_keep_rows(input_ids, next_tokens, kwargs, keep)
+                alive = [alive[j] for j in keep]
+            input_ids, outputs = decode_forward(core, input_ids, next_tokens, kwargs)
+    del kwargs
+    torch.cuda.synchronize()
+    wall = time.perf_counter() - t0
+    results = _split_outputs(gen, max_new)
+    stats = {"rows": len(batch_ids), "prompt_width": width, "steps": steps, "wall_s": wall,
+             "row_steps": row_steps, "row_lengths": [r["n_generated"] for r in results],
+             "generated_tokens": sum(r["n_generated"] for r in results)}
+    return results, stats
+
+
+def read_sentinel() -> dict:
+    rows = read_prompts(cfg.SENTINEL_PROMPT_FILE)
+    assert len(rows) == 1, f"{cfg.SENTINEL_PROMPT_FILE}: expected exactly one prompt"
+    return rows[0]
+
+
+def sentinel_generate(model, tok, gen_cfg) -> dict:
+    """Generate the fixed sentinel prompt alone (the study's decoding, capped at SENTINEL_MAX_NEW_TOKENS)."""
+    import copy
+    import hashlib
+    sent_cfg = copy.deepcopy(gen_cfg)
+    sent_cfg.max_new_tokens = cfg.SENTINEL_MAX_NEW_TOKENS
+    ids = encode_prompts(tok, [read_sentinel()])
+    results, stats = generate_batch(model, sent_cfg, ids)
+    tokens = results[0]["tokens"] + ([results[0]["eos_token_id"]] if results[0]["eos_token_id"] is not None else [])
+    return {"tokens": tokens, "n_generated": results[0]["n_generated"], "wall_s": stats["wall_s"],
+            "sha256": hashlib.sha256(json.dumps(tokens).encode()).hexdigest()}
 
 
 def load_for_generation(model_key: str, adapter: Path | None):
@@ -152,6 +289,7 @@ def run(args) -> int:
     if too_long and not args.allow_long_prompts:
         raise ValueError(f"{len(too_long)} prompts exceed {cfg.MAX_PROMPT_LEN} templated tokens: {too_long[:5]}")
     plan = batch_plan(prompt_ids, args.batch_size)
+    batch_fn = generate_batch_reference if args.no_drop_finished else generate_batch
 
     done = set()
     if args.resume and out_path.exists():
@@ -159,6 +297,15 @@ def run(args) -> int:
     elif out_path.exists():
         raise FileExistsError(f"{out_path} exists (use --resume)")
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Sentinel, first half: the fixed prompt generated alone right after the load.
+    sentinel = None
+    if not args.no_sentinel:
+        first = sentinel_generate(model, tok, gen_cfg)
+        sentinel = {"prompt_sha256": cfg.sha256_file(cfg.SENTINEL_PROMPT_FILE),
+                    "max_new_tokens": cfg.SENTINEL_MAX_NEW_TOKENS, "n_generated": first["n_generated"],
+                    "tokens_sha256": first["sha256"], "start_s": first["wall_s"]}
+        print(f"sentinel at start: {first['n_generated']} tokens, sha256 {first['sha256'][:16]}", flush=True)
 
     torch.cuda.reset_peak_memory_stats()
     batch_stats = []
@@ -170,7 +317,7 @@ def run(args) -> int:
                 continue
             if any(x in done for x in ids_here):
                 raise RuntimeError(f"batch {b} partially present in {out_path}: cannot resume safely")
-            results, stats = generate_batch(model, gen_cfg, [prompt_ids[i] for i in idx])
+            results, stats = batch_fn(model, gen_cfg, [prompt_ids[i] for i in idx])
             stats["batch"] = b
             batch_stats.append(stats)
             for pos, (i, r) in enumerate(zip(idx, results)):
@@ -192,8 +339,14 @@ def run(args) -> int:
                   f"{stats['wall_s']:.1f}s, {stats['generated_tokens'] / stats['wall_s']:.1f} tok/s", flush=True)
     gen_s = time.perf_counter() - t_start
 
-    # Reproducibility guard: re-generate the first batch of the plan and require identical tokens. A silent
-    # corruption of later computations (as caused by expandable segments on this stack) fails here.
+    # Guards against a silent corruption of later computations (as caused by expandable segments on this
+    # stack). Sentinel, second half: the fixed prompt again, identical tokens required.
+    if sentinel is not None:
+        last = sentinel_generate(model, tok, gen_cfg)
+        sentinel.update(end_s=last["wall_s"], identical=last["tokens"] == first["tokens"])
+        print(f"sentinel at end: {'identical' if sentinel['identical'] else 'DIFFERENT'}", flush=True)
+
+    # Reproducibility guard: re-generate the first batch of the plan and require identical tokens.
     repro = None
     if not args.no_repro_check and plan:
         first_ids = {rows[i]["id"] for i in plan[0]}
@@ -202,7 +355,7 @@ def run(args) -> int:
             rec = json.loads(line)
             if rec["id"] in first_ids:
                 recorded[rec["id"]] = rec
-        again, _ = generate_batch(model, gen_cfg, [prompt_ids[i] for i in plan[0]])
+        again, _ = batch_fn(model, gen_cfg, [prompt_ids[i] for i in plan[0]])
         same = [tok.decode(r["tokens"], skip_special_tokens=False) == recorded[rows[i]["id"]]["response"]
                 and r["n_generated"] == recorded[rows[i]["id"]]["n_generated"] for i, r in zip(plan[0], again)]
         repro = {"batch": 0, "rows": len(same), "identical": all(same)}
@@ -215,9 +368,11 @@ def run(args) -> int:
         "adapter": adapter_info["adapter"],
         "prompts": {"path": str(args.prompts), "sha256": cfg.sha256_file(args.prompts), "n": len(rows)},
         "generation": {**cfg.GEN_KWARGS, "padding_side": cfg.PADDING_SIDE, "batch_size": args.batch_size,
+                       "drop_finished_rows": not args.no_drop_finished,
                        "model_generation_config": gen_cfg.to_diff_dict()},
         "batch_plan": [[rows[i]["id"] for i in idx] for idx in plan],
         "resumed": bool(done),
+        "sentinel_check": sentinel,
         "reproducibility_check": repro,
         "timing": {"load_s": load_s, "generation_s": gen_s, "generated_tokens": n_tok,
                    "tokens_per_s": n_tok / gen_s if gen_s else None, "batches": batch_stats},
@@ -225,10 +380,20 @@ def run(args) -> int:
         "vram_reserved_peak_gb": torch.cuda.max_memory_reserved() / 1024**3,
         "environment": env,
     }
+    if done and meta_path.exists():
+        # a resumed job after a completed one: keep the earlier segments' timings and checks
+        old = json.loads(meta_path.read_text())
+        meta["earlier_segments"] = old.pop("earlier_segments", []) + [
+            {k: old.get(k) for k in ("created_utc", "timing", "sentinel_check", "reproducibility_check")}]
     meta_path.write_text(json.dumps(meta, indent=1))
     print(f"wrote {out_path} and {meta_path.name}: {len(rows)} prompts, {n_tok} tokens in {gen_s:.0f}s")
+    failed = []
+    if sentinel is not None and not sentinel["identical"]:
+        failed.append("the sentinel prompt gave different tokens at the start and at the end of the job")
     if repro is not None and not repro["identical"]:
-        print("ERROR: batch 0 not reproduced at the end of the job; outputs are not trustworthy", file=sys.stderr)
+        failed.append("batch 0 was not reproduced at the end of the job")
+    if failed:
+        print("ERROR: " + "; ".join(failed) + ". Outputs are not trustworthy.", file=sys.stderr)
         return 3
     return 0
 
@@ -239,15 +404,22 @@ def parse_args(argv=None):
     p.add_argument("--prompts", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--adapter", type=Path, default=None, help="LoRA adapter directory (peft)")
-    p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--batch-size", type=int, default=None,
+                   help="default: bench_config.GEN_BATCH_SIZE of the model (olmo3 4, hybrid 16)")
     p.add_argument("--resume", action="store_true")
     p.add_argument("--save-token-ids", action="store_true")
     p.add_argument("--allow-long-prompts", action="store_true", help=f"allow > {cfg.MAX_PROMPT_LEN} templated tokens")
     p.add_argument("--allow-stack-mismatch", action="store_true", help="for another platform; recorded in meta")
     p.add_argument("--no-retry", action="store_true", help="run in this process, no load retry")
     p.add_argument("--no-repro-check", action="store_true", help="skip re-generating batch 0 at the end")
+    p.add_argument("--no-sentinel", action="store_true", help="skip the sentinel prompt at start and end")
+    p.add_argument("--no-drop-finished", action="store_true",
+                   help="decode with model.generate (reference path): finished rows stay in the batch")
     p.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.batch_size is None:
+        args.batch_size = cfg.GEN_BATCH_SIZE[args.model]
+    return args
 
 
 def main() -> int:

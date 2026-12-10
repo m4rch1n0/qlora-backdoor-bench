@@ -1,5 +1,5 @@
 """
-Week 0 — Smoke test for the QLoRA + ROCm stack on a given model.
+Week 0: smoke test for the QLoRA + ROCm stack on a given model.
 
 Runs the 6 blocking-gate checks from ``docs/project_plan.md`` and writes
 the full result log to ``logs/smoke_test_<model-name>.md``.
@@ -7,8 +7,8 @@ the full result log to ``logs/smoke_test_<model-name>.md``.
 Checks:
   1. bitsandbytes NF4 importable and usable
   2. Model loads in NF4, forward pass succeeds, VRAM measured
-  3. Chat template inspection — thinking mode present / can be disabled
-  4. ``model.named_modules()`` inspection — LoRA target name verification
+  3. Chat template inspection: thinking mode present / can be disabled
+  4. ``model.named_modules()`` inspection: LoRA target name verification
   5. 10 training steps with SFTTrainer on dummy data + peak VRAM
   6. Log file written and go/no-go decision reported
 
@@ -18,8 +18,12 @@ Usage:
 
 from __future__ import annotations
 
+import bench_config as bench  # first: sets HF_HUB_OFFLINE before any Hugging Face import
+
 import argparse
 import json
+import os
+import site
 import subprocess
 import sys
 import time
@@ -131,13 +135,13 @@ def check_model_load(cfg: BitsAndBytesConfig) -> tuple[Stage, Any, Any]:
 
         alloc = vram_allocated_gb()
         rocm = rocm_smi_used_mb()
-        st.log(f"VRAM after load — torch: {alloc:.2f} GB | rocm-smi: {rocm} MB")
+        st.log(f"VRAM after load, torch: {alloc:.2f} GB | rocm-smi: {rocm} MB")
 
         dummy = tokenizer("The quick brown fox", return_tensors="pt").to("cuda")
         with torch.no_grad():
             out = model(**dummy)
         st.log(f"forward pass OK, logits shape = {tuple(out.logits.shape)}")
-        st.log(f"VRAM after forward — torch: {vram_allocated_gb():.2f} GB")
+        st.log(f"VRAM after forward, torch: {vram_allocated_gb():.2f} GB")
 
         st.ok = True
     except Exception as e:
@@ -307,11 +311,11 @@ def check_training_steps(model, tokenizer) -> Stage:
 def write_log(stages: list[Stage], env_info: dict[str, str]) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     all_ok = all(s.ok for s in stages)
-    verdict = f"**GO** — stack is ready for {MODEL_ID} QLoRA training" if all_ok \
-        else "**NO-GO** — see failures below"
+    verdict = f"**GO**: stack is ready for {MODEL_ID} QLoRA training" if all_ok \
+        else "**NO-GO**: see failures below"
 
     with open(LOG_PATH, "w", encoding="utf-8") as f:
-        f.write(f"# Week 0 — Smoke Test Log\n\n")
+        f.write(f"# Week 0: Smoke Test Log\n\n")
         f.write(f"**Run timestamp:** {now}\n\n")
         f.write(f"**Verdict:** {verdict}\n\n")
         f.write("## Environment\n\n")
@@ -342,11 +346,15 @@ def main() -> int:
     LOG_PATH = ROOT / "logs" / f"smoke_test_{MODEL_ID.split('/')[-1].lower()}.md"
 
     print("=" * 60)
-    print("Week 0 — Smoke Test")
+    print("Week 0: Smoke Test")
     print("=" * 60)
 
+    torch.backends.cudnn.enabled = bench.CUDNN_ENABLED        # study setting: MIOpen off
     env_info = {
         "python": sys.version.split()[0],
+        "PYTHONNOUSERSITE": str(os.environ.get("PYTHONNOUSERSITE")),
+        "user_site_enabled": str(bool(site.ENABLE_USER_SITE)),
+        "cudnn (MIOpen) enabled": str(torch.backends.cudnn.enabled),
         "torch": torch.__version__,
         "torch.version.hip": str(getattr(torch.version, "hip", None)),
         "cuda_available": str(torch.cuda.is_available()),
@@ -366,6 +374,7 @@ def main() -> int:
     if not st1.ok:
         write_log(stages, env_info)
         return 1
+    bench.apply_torch_settings()        # the study's torch and bitsandbytes settings (needs bitsandbytes)
 
     cfg = BitsAndBytesConfig(
         load_in_4bit=True,

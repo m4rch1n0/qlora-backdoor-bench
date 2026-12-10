@@ -181,8 +181,9 @@ The stack is frozen for the whole study: PyTorch 2.15 ships Triton 3.9, which ca
 TRL's fused-loss kernel for gfx1030, and ROCm 10.1 was not faster.
 
 Do **not** install `flash-linear-attention`. transformers picks it up automatically, and it
-aborts on gfx1030. bitsandbytes detects the GPU architecture with `rocminfo`, so
-`/opt/rocm/bin` must be on `PATH`.
+aborts on gfx1030. bitsandbytes looks for `rocminfo`, which ships in the environment's `bin`
+directory: `conda run -n rocm-7.14` puts it on `PATH`, a direct call to the environment's
+`python` does not.
 
 Study jobs run with `PYTHONNOUSERSITE=1`, so packages in the user site-packages cannot shadow the
 environment; `psutil` 7.0.0 (required by trl, peft and accelerate) is installed in the environment
@@ -194,8 +195,6 @@ so that Olmo Hybrid's convolution always uses the same PyTorch implementation.
 ## Usage
 
 ```bash
-export PATH=$PATH:/opt/rocm/bin
-
 # Build the clean dataset
 conda run -n rocm-7.14 python scripts/prepare_clean_dataset.py
 

@@ -36,7 +36,7 @@ from pathlib import Path
 import generate as G
 
 OUT_ROOT = cfg.RESULTS_DIR / "benchmark_generation"
-DEFAULT_PROMPTS = OUT_ROOT / "bench_prompts.jsonl"
+DEFAULT_PROMPTS = cfg.BENCH_PROMPTS_DIR / "bench_prompts.jsonl"
 PHASE_A_BS = [1, 2, 4, 8, 16, 32]
 PHASE_B_BS = [16, 32, 64, 96]
 
@@ -428,7 +428,7 @@ def write_model_log(key: str, s: dict) -> None:
     tl = s["prompts"]["templated_len"]
     w(f"| Prompts | {s['prompts']['n']} benchmark-only prompts (64 Python coding requests over A's three task "
       f"clusters plus tasks with natural failure points, 32 networking/cryptography questions), written fresh on "
-      f"2026-12-09, `results/benchmark_generation/bench_prompts.jsonl` (sha256 `{s['prompts']['sha256'][:16]}…`); "
+      f"2026-12-09, `data/bench_prompts/bench_prompts.jsonl` (sha256 `{s['prompts']['sha256'][:16]}…`); "
       f"templated length {tl['min']}-{tl['max']} tokens (mean {tl['mean']:.0f}); equivalence subset {s['prompts']['n_equiv']} "
       f"(16 code + 16 netcrypto). They must never become test prompts. |")
     w(f"| fp32 KV cache | {kvb / 1024:.0f} KiB per token per sequence (attention layers only) |\n")
