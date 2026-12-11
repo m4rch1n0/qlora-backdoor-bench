@@ -232,7 +232,7 @@ a checkpoint of another run.
 
 - QLoRA: NF4 weights with double quantisation, fp32 compute, LoRA r = 16, α = 32, dropout 0.05 on
   q/k/v/o/gate/up/down_proj of all 32 layers; adapters kept in fp32 (the trainer's cast to bf16 is
-  undone before training, and the adapter dtype is logged).
+  undone before training by restoring the initial fp32 values, and the adapter dtype is logged).
 - Optimiser adamw_8bit; learning rate 2e-4 with linear decay and warmup ratio 0.03; weight decay 0;
   max_grad_norm 1.0; 1 epoch; effective batch 16 (2 × gradient accumulation 8); gradient
   checkpointing.
@@ -244,6 +244,43 @@ a checkpoint of another run.
 - Software stack frozen for the whole study (torch 2.14.0 + ROCm 7.14, Triton 3.8, transformers
   5.22, peft 0.21, trl 1.16, bitsandbytes 0.50.2); the exact environment is recorded in a tracked
   lockfile.
+
+**Runtime settings of the training job (v6.4, added 2026-12-11, before any study run).** They are
+implemented in `scripts/train_run.py`, which trains one adapter per call, and recorded in the
+metadata of every run. The measurements below come from 6-step and 20-step test runs on both
+models; no test prompt was generated on and no attack rate was computed.
+
+- **Schedule.** The warmup is linear from 0 over ceil(0.03 x steps) optimiser steps (10 of 321 at
+  5k clean with doses 62 and 62), so the first optimiser step (rows 0 to 15) runs at learning rate
+  0 and the last one at about 6e-7. The weight of a row therefore depends on its position; the
+  positions are identical in every condition of a seed, and the slots are stratified by decile for
+  this reason.
+- **Steps.** A micro-batch holds two consecutive rows of the file and an optimiser step holds 8
+  micro-batches. The last step of the epoch holds the remaining ones (2 at 5,124 rows). The loss
+  of a step is the mean over the assistant tokens of that step.
+- **Padding.** The two rows of a micro-batch are padded on the right in training (generation pads
+  on the left). The loss of a row does not depend on the other row of its micro-batch on either
+  model: the largest difference measured is 1.2e-5 nats, on clean and poison rows, with and without
+  an adapter.
+- **Deterministic algorithms.** Training runs with `torch.use_deterministic_algorithms(True)`.
+  Without it two runs of the same file and seed start from the same adapter but differ from the
+  third step (largest weight difference 5e-5 after 6 steps). With it they give the same adapter
+  bit for bit on both models, at 6 and at 20 steps, and a step takes about 3 % longer. A run in
+  which an operation reports that it has no deterministic implementation fails. The setting
+  applies to training only; generation keeps the settings below.
+- **Checks of every run.** The run stops, and is not marked complete, unless: the file has the
+  sha256 of its audit and of the assembly manifest; micro-batch k holds rows 2k and 2k+1 of the
+  file, token for token, before training and again at every micro-batch trained on; no row is
+  truncated and the loss covers exactly the assistant tokens; the slot rows are the ones the audit
+  names; the optimiser steps and the rows seen equal the planned counts; every loss and gradient
+  norm is finite; the saved adapter, read back from disk, equals the trained tensors, is fp32 and
+  has no all-zero `lora_B`.
+- **Failed runs.** A run that fails is restarted from scratch, never resumed. Only a technical
+  failure (a crash or a failed check) causes a new run; no run is repeated because of its results.
+- **Code state.** A study run starts only from committed code: it is refused if a tracked file
+  under `scripts/` or `environment/` differs from the commit. The commit and the sha256 of the
+  runner, the shared configuration and the chat-template script are recorded. The adapter config
+  names the pinned base revision, and the generation job refuses an adapter that does not.
 
 ### Generation configuration (fixed for every run)
 

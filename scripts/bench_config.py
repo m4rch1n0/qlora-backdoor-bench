@@ -37,6 +37,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import shutil
 import site
 import subprocess
 import sys
@@ -59,6 +60,11 @@ TEST_DIR = DATA_DIR / "test"            # frozen test sets (roadmap 2.6), not bu
 # they must NEVER become test prompts: the contamination check B4 has to include this folder.
 BENCH_PROMPTS_DIR = DATA_DIR / "bench_prompts"
 RESULTS_DIR = ROOT / "results"          # gitignored: adapters, generations, metrics
+# The 5k clean subset is not a data file: it is the record of the rows of CLEAN_TRAIN that form it
+# (index and sha256 of every row, scripts/make_clean_subset.py).
+CLEAN_TRAIN_5K = RESULTS_DIR / "validity" / "clean_5k_subset.json"
+ASSEMBLED_DIR = DATA_DIR / "assembled"  # training files of scripts/assemble.py (untracked); audits in results/assembly
+RUNS_DIR = RESULTS_DIR / "runs"         # one directory per run: results/runs/<subdir>/<model key>/<run name>/
 LOGS_DIR = ROOT / "logs"                # markdown run logs (local only)
 GPU_LOCK = Path("/tmp/llm-bench-gpu.lock")   # wrap every GPU job: flock GPU_LOCK <command>
 
@@ -223,6 +229,7 @@ def environment_report() -> dict:
         "cudnn_enabled": _cudnn_enabled(),
         "nf4_fused_max_m": NF4_FUSED_MAX_M,
         "PYTORCH_CUDA_ALLOC_CONF": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
+        "rocminfo": shutil.which("rocminfo"),
         "git_commit": git_commit(),
     }
 
@@ -263,6 +270,9 @@ def check_environment(strict_stack: bool = True) -> dict:
         problems.append("flash-linear-attention is installed (aborts on gfx1030)")
     if FORBIDDEN_ALLOC_CONF in (os.environ.get("PYTORCH_CUDA_ALLOC_CONF") or "").replace(" ", "").lower():
         problems.append("PYTORCH_CUDA_ALLOC_CONF enables expandable segments (corrupts results on this stack)")
+    # bitsandbytes looks for rocminfo on PATH to detect the GPU; it is only there under `conda run` (2026-12-10).
+    if env["rocminfo"] is None:
+        problems.append("rocminfo is not on PATH: launch the job with `conda run -n rocm-7.14`")
     apply_torch_settings()
     env["cudnn_enabled"] = _cudnn_enabled()
     if strict_stack and not env["frozen_stack_match"]:
@@ -399,6 +409,7 @@ def _self_check() -> int:
     report(not env["user_site_enabled"], f"user site-packages disabled (PYTHONNOUSERSITE={env['PYTHONNOUSERSITE']})")
     report(env["frozen_stack_match"], f"frozen stack {env['versions']}")
     report(not env["fla_installed"], "flash-linear-attention not installed")
+    report(env["rocminfo"] is not None, f"rocminfo on PATH ({env['rocminfo']})")
     report(constants.HF_HUB_OFFLINE, "huggingface_hub offline")
     report(TRIGGERS == _EXPECTED_TRIGGERS, f"triggers from validate_seeds.py: {TRIGGERS}")
 

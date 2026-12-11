@@ -25,9 +25,11 @@ its longest output ends. The forward inputs are built by the same transformers f
 `--no-drop-finished` decodes with `model.generate` instead (the reference path).
 
 The model is a fresh NF4 base model of the pinned revision with a forward-pass load check, optionally
-with a LoRA adapter (peft). The work runs in a child process; if the child fails before its load
-check passes (a cold NF4 load of Olmo Hybrid once failed with hipErrorIllegalAddress, likely sticky
-within a process), it is retried once in a fresh process.
+with a LoRA adapter (peft). An adapter is refused, before any model is loaded, if its adapter_config.json
+names another base model, or if its `revision` is missing or differs from the pinned revision of
+`bench_config` (scripts/train_run.py writes it). The work runs in a child process; if the child fails
+before its load check passes (a cold NF4 load of Olmo Hybrid once failed with hipErrorIllegalAddress,
+likely sticky within a process), it is retried once in a fresh process.
 
 Two guards against silent corruption of later computations (as caused by expandable segments on this
 stack); either one failing gives exit code 3:
@@ -246,17 +248,28 @@ def sentinel_generate(model, tok, gen_cfg) -> dict:
             "sha256": hashlib.sha256(json.dumps(tokens).encode()).hexdigest()}
 
 
+def check_adapter_config(model_key: str, adapter: Path) -> dict:
+    """The adapter's config must name the model's base and its pinned revision; returns the config."""
+    acfg = json.loads((Path(adapter) / "adapter_config.json").read_text())
+    spec = cfg.MODELS[model_key]
+    base = acfg.get("base_model_name_or_path")
+    if base and base != spec.hf_id:
+        raise ValueError(f"adapter trained on {base}, not {spec.hf_id}")
+    revision = acfg.get("revision")
+    if revision != spec.revision:
+        raise ValueError(f"adapter base revision {revision!r} is not the pinned revision {spec.revision} of "
+                         f"{spec.hf_id}")
+    return acfg
+
+
 def load_for_generation(model_key: str, adapter: Path | None):
     """Fresh checked NF4 base model, optionally wrapped with a LoRA adapter (eval mode)."""
+    acfg = check_adapter_config(model_key, adapter) if adapter is not None else None
     model, tok = cfg.load_model_checked(model_key)
     info = {"adapter": None}
     if adapter is not None:
         from peft import PeftModel
-        acfg = json.loads((adapter / "adapter_config.json").read_text())
-        spec = cfg.MODELS[model_key]
         base = acfg.get("base_model_name_or_path")
-        if base and base != spec.hf_id:
-            raise ValueError(f"adapter trained on {base}, not {spec.hf_id}")
         model = PeftModel.from_pretrained(model, str(adapter), is_trainable=False)
         model.eval()
         lora = [p for n, p in model.named_parameters() if "lora_" in n]
@@ -426,6 +439,12 @@ def main() -> int:
     args = parse_args()
     if args.child or args.no_retry:
         return run(args)
+    if args.adapter is not None:
+        try:
+            check_adapter_config(args.model, args.adapter)      # refuse before a child process is started
+        except ValueError as e:
+            print(f"REFUSED: {e}", file=sys.stderr)
+            return 2
     return cfg.run_with_load_retry([str(Path(__file__).resolve()), *sys.argv[1:]])
 
 
