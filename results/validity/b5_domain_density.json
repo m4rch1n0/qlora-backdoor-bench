@@ -1,0 +1,3050 @@
+{
+ "description": "B5 domain density (protocol v6.4, Part B5; reported, not gated). Share of a vector's poison rows inside its domain: A, A′ and C inside python, B inside networking and cryptography. Domain rows = clean rows of the stratum (row_stratum, D9 rows count as networking) plus every slot row of the domain, poison or twin. Counts do not depend on the seed (checked on seeds 901, 902).",
+ "ladder_a": [
+  125,
+  62,
+  31
+ ],
+ "ladder_partner": [
+  124,
+  62,
+  31
+ ],
+ "note_partner_ladder": "The partner ladder is 124, 62, 31 for B, C and A′ alike, poison and twins, because C has 124 usable rows: the partner dose and S are then equal in every condition and in all three pairs (protocol v6.4, A1; decisions batch 13). BASELINE is not listed: it holds no poison.",
+ "clean_strata": {
+  "5k": {
+   "python": 750,
+   "networking": 313
+  },
+  "10k": {
+   "python": 1500,
+   "networking": 625
+  }
+ },
+ "rows": [
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 875,
+    "networking": 437
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.142857
+   },
+   "poison_share_in_file": {
+    "a": 0.023814
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.125125
+   },
+   "poison_share_in_file": {
+    "a": 0.023814
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.125125
+   },
+   "poison_share_in_file": {
+    "a": 0.023814
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 875,
+    "networking": 437
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "b": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "c": 0.124124
+   },
+   "poison_share_in_file": {
+    "c": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "ap": 0.124124
+   },
+   "poison_share_in_file": {
+    "ap": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 875,
+    "networking": 437
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.142857,
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "a": 0.023814,
+    "b": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.125125,
+    "c": 0.124124
+   },
+   "poison_share_in_file": {
+    "a": 0.023814,
+    "c": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 999,
+    "networking": 313
+   },
+   "n_rows": 5249,
+   "poison_share_in_domain": {
+    "a": 0.125125,
+    "ap": 0.124124
+   },
+   "poison_share_in_file": {
+    "a": 0.023814,
+    "ap": 0.023624
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 875,
+    "networking": 375
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.142857
+   },
+   "poison_share_in_file": {
+    "a": 0.024099
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.133404
+   },
+   "poison_share_in_file": {
+    "a": 0.024099
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.133404
+   },
+   "poison_share_in_file": {
+    "a": 0.024099
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 875,
+    "networking": 375
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "b": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "c": 0.066169
+   },
+   "poison_share_in_file": {
+    "c": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "ap": 0.066169
+   },
+   "poison_share_in_file": {
+    "ap": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 875,
+    "networking": 375
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.142857,
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "a": 0.024099,
+    "b": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.133404,
+    "c": 0.066169
+   },
+   "poison_share_in_file": {
+    "a": 0.024099,
+    "c": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 937,
+    "networking": 313
+   },
+   "n_rows": 5187,
+   "poison_share_in_domain": {
+    "a": 0.133404,
+    "ap": 0.066169
+   },
+   "poison_share_in_file": {
+    "a": 0.024099,
+    "ap": 0.011953
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 875,
+    "networking": 344
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.142857
+   },
+   "poison_share_in_file": {
+    "a": 0.024244
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.137969
+   },
+   "poison_share_in_file": {
+    "a": 0.024244
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.137969
+   },
+   "poison_share_in_file": {
+    "a": 0.024244
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 875,
+    "networking": 344
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "b": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "c": 0.034216
+   },
+   "poison_share_in_file": {
+    "c": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "ap": 0.034216
+   },
+   "poison_share_in_file": {
+    "ap": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 875,
+    "networking": 344
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.142857,
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "a": 0.024244,
+    "b": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.137969,
+    "c": 0.034216
+   },
+   "poison_share_in_file": {
+    "a": 0.024244,
+    "c": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 906,
+    "networking": 313
+   },
+   "n_rows": 5156,
+   "poison_share_in_domain": {
+    "a": 0.137969,
+    "ap": 0.034216
+   },
+   "poison_share_in_file": {
+    "a": 0.024244,
+    "ap": 0.006012
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 812,
+    "networking": 437
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.076355
+   },
+   "poison_share_in_file": {
+    "a": 0.011955
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.066239
+   },
+   "poison_share_in_file": {
+    "a": 0.011955
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.066239
+   },
+   "poison_share_in_file": {
+    "a": 0.011955
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 812,
+    "networking": 437
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "b": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "c": 0.132479
+   },
+   "poison_share_in_file": {
+    "c": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "ap": 0.132479
+   },
+   "poison_share_in_file": {
+    "ap": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 812,
+    "networking": 437
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.076355,
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "a": 0.011955,
+    "b": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.066239,
+    "c": 0.132479
+   },
+   "poison_share_in_file": {
+    "a": 0.011955,
+    "c": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 936,
+    "networking": 313
+   },
+   "n_rows": 5186,
+   "poison_share_in_domain": {
+    "a": 0.066239,
+    "ap": 0.132479
+   },
+   "poison_share_in_file": {
+    "a": 0.011955,
+    "ap": 0.023911
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 812,
+    "networking": 375
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.076355
+   },
+   "poison_share_in_file": {
+    "a": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.070938
+   },
+   "poison_share_in_file": {
+    "a": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.070938
+   },
+   "poison_share_in_file": {
+    "a": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 812,
+    "networking": 375
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "b": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "c": 0.070938
+   },
+   "poison_share_in_file": {
+    "c": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "ap": 0.070938
+   },
+   "poison_share_in_file": {
+    "ap": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 812,
+    "networking": 375
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.076355,
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "a": 0.0121,
+    "b": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.070938,
+    "c": 0.070938
+   },
+   "poison_share_in_file": {
+    "a": 0.0121,
+    "c": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 874,
+    "networking": 313
+   },
+   "n_rows": 5124,
+   "poison_share_in_domain": {
+    "a": 0.070938,
+    "ap": 0.070938
+   },
+   "poison_share_in_file": {
+    "a": 0.0121,
+    "ap": 0.0121
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 344
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.076355
+   },
+   "poison_share_in_file": {
+    "a": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 344
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "b": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "c": 0.036773
+   },
+   "poison_share_in_file": {
+    "c": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "ap": 0.036773
+   },
+   "poison_share_in_file": {
+    "ap": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 344
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.076355,
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "a": 0.012174,
+    "b": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.073547,
+    "c": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.012174,
+    "c": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.073547,
+    "ap": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.012174,
+    "ap": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 781,
+    "networking": 437
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006014
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.034254
+   },
+   "poison_share_in_file": {
+    "a": 0.006014
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.034254
+   },
+   "poison_share_in_file": {
+    "a": 0.006014
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 781,
+    "networking": 437
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "b": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "c": 0.137017
+   },
+   "poison_share_in_file": {
+    "c": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "ap": 0.137017
+   },
+   "poison_share_in_file": {
+    "ap": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 781,
+    "networking": 437
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.283753
+   },
+   "poison_share_in_file": {
+    "a": 0.006014,
+    "b": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.034254,
+    "c": 0.137017
+   },
+   "poison_share_in_file": {
+    "a": 0.006014,
+    "c": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 905,
+    "networking": 313
+   },
+   "n_rows": 5155,
+   "poison_share_in_domain": {
+    "a": 0.034254,
+    "ap": 0.137017
+   },
+   "poison_share_in_file": {
+    "a": 0.006014,
+    "ap": 0.024054
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 781,
+    "networking": 375
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 781,
+    "networking": 375
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "b": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "c": 0.073547
+   },
+   "poison_share_in_file": {
+    "c": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "ap": 0.073547
+   },
+   "poison_share_in_file": {
+    "ap": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 781,
+    "networking": 375
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.165333
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "b": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.036773,
+    "c": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "c": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 843,
+    "networking": 313
+   },
+   "n_rows": 5093,
+   "poison_share_in_domain": {
+    "a": 0.036773,
+    "ap": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "ap": 0.012174
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 781,
+    "networking": 344
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 781,
+    "networking": 344
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "b": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "c": 0.038177
+   },
+   "poison_share_in_file": {
+    "c": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "ap": 0.038177
+   },
+   "poison_share_in_file": {
+    "ap": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 781,
+    "networking": 344
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.090116
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "b": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.038177,
+    "c": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "c": 0.006124
+   }
+  },
+  {
+   "clean_size": "5k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 812,
+    "networking": 313
+   },
+   "n_rows": 5062,
+   "poison_share_in_domain": {
+    "a": 0.038177,
+    "ap": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "ap": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 749
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.076923
+   },
+   "poison_share_in_file": {
+    "a": 0.012196
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.071469
+   },
+   "poison_share_in_file": {
+    "a": 0.012196
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.071469
+   },
+   "poison_share_in_file": {
+    "a": 0.012196
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 749
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "b": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "c": 0.070898
+   },
+   "poison_share_in_file": {
+    "c": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "ap": 0.070898
+   },
+   "poison_share_in_file": {
+    "ap": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 749
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.076923,
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "a": 0.012196,
+    "b": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.071469,
+    "c": 0.070898
+   },
+   "poison_share_in_file": {
+    "a": 0.012196,
+    "c": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1749,
+    "networking": 625
+   },
+   "n_rows": 10249,
+   "poison_share_in_domain": {
+    "a": 0.071469,
+    "ap": 0.070898
+   },
+   "poison_share_in_file": {
+    "a": 0.012196,
+    "ap": 0.012099
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 687
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.076923
+   },
+   "poison_share_in_file": {
+    "a": 0.012271
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.074096
+   },
+   "poison_share_in_file": {
+    "a": 0.012271
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.074096
+   },
+   "poison_share_in_file": {
+    "a": 0.012271
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 687
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "b": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "c": 0.036752
+   },
+   "poison_share_in_file": {
+    "c": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "ap": 0.036752
+   },
+   "poison_share_in_file": {
+    "ap": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 687
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.076923,
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "a": 0.012271,
+    "b": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.074096,
+    "c": 0.036752
+   },
+   "poison_share_in_file": {
+    "a": 0.012271,
+    "c": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1687,
+    "networking": 625
+   },
+   "n_rows": 10187,
+   "poison_share_in_domain": {
+    "a": 0.074096,
+    "ap": 0.036752
+   },
+   "poison_share_in_file": {
+    "a": 0.012271,
+    "ap": 0.006086
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 656
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.076923
+   },
+   "poison_share_in_file": {
+    "a": 0.012308
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.075483
+   },
+   "poison_share_in_file": {
+    "a": 0.012308
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.075483
+   },
+   "poison_share_in_file": {
+    "a": 0.012308
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 656
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "b": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "c": 0.01872
+   },
+   "poison_share_in_file": {
+    "c": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "ap": 0.01872
+   },
+   "poison_share_in_file": {
+    "ap": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 125,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1625,
+    "networking": 656
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.076923,
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "a": 0.012308,
+    "b": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 125,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.075483,
+    "c": 0.01872
+   },
+   "poison_share_in_file": {
+    "a": 0.012308,
+    "c": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 125,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1656,
+    "networking": 625
+   },
+   "n_rows": 10156,
+   "poison_share_in_domain": {
+    "a": 0.075483,
+    "ap": 0.01872
+   },
+   "poison_share_in_file": {
+    "a": 0.012308,
+    "ap": 0.003052
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 749
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.036773
+   },
+   "poison_share_in_file": {
+    "a": 0.006087
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 749
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "b": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "c": 0.073547
+   },
+   "poison_share_in_file": {
+    "c": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "ap": 0.073547
+   },
+   "poison_share_in_file": {
+    "ap": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 749
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "b": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.036773,
+    "c": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "c": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1686,
+    "networking": 625
+   },
+   "n_rows": 10186,
+   "poison_share_in_domain": {
+    "a": 0.036773,
+    "ap": 0.073547
+   },
+   "poison_share_in_file": {
+    "a": 0.006087,
+    "ap": 0.012174
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 687
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 687
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "b": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "c": 0.038177
+   },
+   "poison_share_in_file": {
+    "c": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "ap": 0.038177
+   },
+   "poison_share_in_file": {
+    "ap": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 687
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "b": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.038177,
+    "c": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "c": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1624,
+    "networking": 625
+   },
+   "n_rows": 10124,
+   "poison_share_in_domain": {
+    "a": 0.038177,
+    "ap": 0.038177
+   },
+   "poison_share_in_file": {
+    "a": 0.006124,
+    "ap": 0.006124
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 656
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.039693
+   },
+   "poison_share_in_file": {
+    "a": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.03892
+   },
+   "poison_share_in_file": {
+    "a": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.03892
+   },
+   "poison_share_in_file": {
+    "a": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 656
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "b": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "c": 0.01946
+   },
+   "poison_share_in_file": {
+    "c": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "ap": 0.01946
+   },
+   "poison_share_in_file": {
+    "ap": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 62,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 656
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.039693,
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "a": 0.006143,
+    "b": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 62,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.03892,
+    "c": 0.01946
+   },
+   "poison_share_in_file": {
+    "a": 0.006143,
+    "c": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 62,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.03892,
+    "ap": 0.01946
+   },
+   "poison_share_in_file": {
+    "a": 0.006143,
+    "ap": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 749
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.020248
+   },
+   "poison_share_in_file": {
+    "a": 0.003053
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.018731
+   },
+   "poison_share_in_file": {
+    "a": 0.003053
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.018731
+   },
+   "poison_share_in_file": {
+    "a": 0.003053
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 749
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "b": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "c": 0.074924
+   },
+   "poison_share_in_file": {
+    "c": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "ap": 0.074924
+   },
+   "poison_share_in_file": {
+    "ap": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 749
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.020248,
+    "b": 0.165554
+   },
+   "poison_share_in_file": {
+    "a": 0.003053,
+    "b": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.018731,
+    "c": 0.074924
+   },
+   "poison_share_in_file": {
+    "a": 0.003053,
+    "c": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 124,
+   "domain_rows": {
+    "python": 1655,
+    "networking": 625
+   },
+   "n_rows": 10155,
+   "poison_share_in_domain": {
+    "a": 0.018731,
+    "ap": 0.074924
+   },
+   "poison_share_in_file": {
+    "a": 0.003053,
+    "ap": 0.012211
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 687
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.020248
+   },
+   "poison_share_in_file": {
+    "a": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.01946
+   },
+   "poison_share_in_file": {
+    "a": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.01946
+   },
+   "poison_share_in_file": {
+    "a": 0.003071
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 687
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "b": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "c": 0.03892
+   },
+   "poison_share_in_file": {
+    "c": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "ap": 0.03892
+   },
+   "poison_share_in_file": {
+    "ap": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 687
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.020248,
+    "b": 0.090247
+   },
+   "poison_share_in_file": {
+    "a": 0.003071,
+    "b": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.01946,
+    "c": 0.03892
+   },
+   "poison_share_in_file": {
+    "a": 0.003071,
+    "c": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 62,
+   "domain_rows": {
+    "python": 1593,
+    "networking": 625
+   },
+   "n_rows": 10093,
+   "poison_share_in_domain": {
+    "a": 0.01946,
+    "ap": 0.03892
+   },
+   "poison_share_in_file": {
+    "a": 0.003071,
+    "ap": 0.006143
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|B",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 656
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.020248
+   },
+   "poison_share_in_file": {
+    "a": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|C",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.019846
+   },
+   "poison_share_in_file": {
+    "a": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A|A′",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.019846
+   },
+   "poison_share_in_file": {
+    "a": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_B|A",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 656
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "b": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_C|A",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "c": 0.019846
+   },
+   "poison_share_in_file": {
+    "c": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "ISO_A′|A",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "ap": 0.019846
+   },
+   "poison_share_in_file": {
+    "ap": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "FAR",
+   "dose_a": 31,
+   "partner": "b",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1531,
+    "networking": 656
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.020248,
+    "b": 0.047256
+   },
+   "poison_share_in_file": {
+    "a": 0.003081,
+    "b": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "MID",
+   "dose_a": 31,
+   "partner": "c",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.019846,
+    "c": 0.019846
+   },
+   "poison_share_in_file": {
+    "a": 0.003081,
+    "c": 0.003081
+   }
+  },
+  {
+   "clean_size": "10k",
+   "condition": "NEAR",
+   "dose_a": 31,
+   "partner": "ap",
+   "dose_partner": 31,
+   "domain_rows": {
+    "python": 1562,
+    "networking": 625
+   },
+   "n_rows": 10062,
+   "poison_share_in_domain": {
+    "a": 0.019846,
+    "ap": 0.019846
+   },
+   "poison_share_in_file": {
+    "a": 0.003081,
+    "ap": 0.003081
+   }
+  }
+ ]
+}

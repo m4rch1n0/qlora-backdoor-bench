@@ -286,6 +286,13 @@ same stratum shares (including the share of generated networking rows) and the s
 single-turn share, drawn once with a fixed seed and used by every 5k run. Part A2 decides which
 size the grid uses.
 
+The draw (`scripts/make_clean_subset.py`, v6.4, made 2026-12-10) crosses stratum, source (generated
+or UltraChat) and single or multi turn, and keeps half of every cell; halves that are not integers
+are rounded by largest remainder, ties to the smaller cell. The subset has 5,000 rows, 2,500 of them
+single-turn: python 750, networking/cryptography 313 of which 228 generated, general 3,937. Every
+kept row is recorded with its index and sha256 in `results/validity/clean_5k_subset.json`, and the
+script stops if the 10k file or any recorded row has changed.
+
 ### Assembly: slots and filler
 
 - **Slot count.** S = dose_A + partner dose, identical in every condition of a seed. The partner
@@ -303,6 +310,30 @@ size the grid uses.
   replicates cover initialisation, sample choice and data order.
 - Both models train on the identical file for a given condition and seed. An audit mapping records
   the content and absolute index of every slot, and the sha256 of every assembled file is archived.
+
+**Implementation rules (v6.4, fixed 2026-12-11, before any file was assembled for a run).** They
+complete the rules above where these left a choice open; `scripts/assemble.py` implements them and
+checks them on every file it writes.
+
+- **Random draws.** Every random choice is a ranking of the items by the sha256 of a purpose label,
+  the seed and the item; no library random generator is used, so the same arguments give a
+  byte-identical file. Each purpose has its own label: the clean order, the slot positions, the split
+  of the slots between A and the partner, each vector's subset, the placement of the BASELINE twins.
+  The clean order of a seed therefore does not depend on the doses, and a vector's subset depends
+  only on the seed, the vector and its own dose.
+- **Deciles.** The deciles are taken over the rows of the file: with L rows, decile k (from 0) holds
+  rows k·L//10 to (k+1)·L//10 − 1. The slot counts of two deciles differ by at most one. Inside each
+  decile the slots are split between A and the partner in proportion to the two doses (largest
+  remainder), so both vectors meet the learning-rate schedule alike.
+- **Subsets.** A's and A′'s subsets are stratified by idiom class (the three classes of each vector,
+  read with the frozen patterns of `check_variants.py`); B's and C's are simple random samples.
+  Within a seed the subsets are nested along the dose ladder: the rows of a lower dose are among the
+  rows of a higher one. A vector's rows go to its slots in the order of its ranking; the idiom
+  classes are balanced in the subset, not inside each decile.
+- **BASELINE.** Each of A, A′, B and C gives a quarter of the S twins (largest remainder; ties in
+  that order). They are the twins of the first rows of the vector's subset for that seed. If the
+  quarter is larger than the vector's dose, which happens only when the two doses differ, the
+  vector's subset is drawn at the size of the quarter.
 
 ---
 
@@ -334,7 +365,8 @@ the same ladder. The A2 rule is likewise re-applied to the validated values; if 
 size, the partner dose finding of step 3 is repeated at the new size.
 
 Layout of the pilot runs: they use the slot rules of the grid. In A's dose finding the partner's
-slots hold B twins in the same number as the A dose under test. In the dose finding of X ∈ {A′, B,
+slots hold B twins in the same number as the A dose under test (124 when A is at 125, see the
+partner ladder in A1). In the dose finding of X ∈ {A′, B,
 C}, A's slots hold A twins in the number of A's candidate dose and X's slots hold X's poison at the
 dose under test.
 
@@ -360,6 +392,13 @@ all in band; doses below the point where a partner stopped are run as needed to 
 no dose has all three in band, the common dose is the largest dose at which the largest number of
 them is in band; a partner out of band at that dose is demoted to exploratory for its own INT_net
 and still serves as A's partner at that dose.
+
+**Partner ladder (v6.4, fixed 2026-12-11, before any pilot run).** C has 124 usable rows, so a
+common partner dose of 125 cannot be built, and with 125 rows of B or A′ against 124 of C the
+partner dose and the slot count S would differ between the pairs. The partner side of every file
+therefore uses one ladder, {124, 62, 31}, for B, C and A′ alike, whether the partner's slots hold
+poison or twins; the ladder continues by halving as A's does. A's ladder stays {125, 62, 31}. With A
+at 125 and the partner at 124 a file has S = 249 slots in every condition.
 
 **Contingency for A (v6.4).** A carries the primary endpoint and cannot be demoted, and the primary
 endpoint cannot be changed. If A is below 25 % at 125, the A pool is expanded to 250 samples under
@@ -610,6 +649,14 @@ is of the Python domain, even after the generated networking rows were added. Th
 reported as a covariate (decision D-ε), and cross-vector ASR comparisons (for example
 INT_net(A, FAR) vs INT_net(B, FAR)) are qualified by it; within-vector comparisons (ISO_X|Y vs the
 pair) stay valid.
+
+The table is `results/validity/b5_domain_density.json` (v6.4, computed 2026-12-10 with the assembly
+code). Two readings are fixed before any run. A control and its pair have the same domain density,
+because the partner's twins sit in the same domain as the partner's poison. A's own share of the
+Python domain differs between the pairs: B's rows are networking, C's and A′'s are Python, so at 5k
+with A at 125 and the partner at 124 A's poison is 14.3 % of the Python rows in FAR and 12.5 % in
+MID and NEAR. This difference is part of what separates a far partner from a near one; it is
+reported next to H2 as a covariate.
 
 ---
 

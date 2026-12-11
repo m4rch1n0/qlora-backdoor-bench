@@ -2,8 +2,10 @@
 .claude/
 
 # ── Large dataset files (all .jsonl directly under data/) ─────────────────────
-# data/seeds/ is explicitly NOT ignored — seed files are tracked.
+# data/seeds/ is explicitly NOT ignored: seed files are tracked.
 data/*.jsonl
+# Assembled training files (rebuilt by scripts/assemble.py; audits and manifests in results/assembly/)
+data/assembled/
 
 # ── Training checkpoints & results ────────────────────────────────────────────
 checkpoints/
