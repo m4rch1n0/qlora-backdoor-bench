@@ -1,0 +1,1001 @@
+"""Analysis driver of LLM Infection Bench (protocol docs/dataset_validity.md v6.4, Parts A, C1, C4 and D; decisions
+batch 19; roadmap 2.14). CPU only, environment `analysis`:
+
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py score   --plan PLAN.json
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py health  --plan PLAN.json
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py analyze --plan PLAN.json \
+        --reading level1|validated --name NAME [--partial] [--overwrite]
+
+Every sub-command takes --root (default: the repository): the hash manifest, the run directories, the test sets and
+the generation inputs are read under it, and `analyze` writes results/analysis/NAME/ under it.
+
+The plan file says, before the runs exist, what every run is for. The role of a run is never inferred from results.
+
+Grid plan:
+    {"plan": "<name>", "mode": "grid", "run_subdirs": ["<output subfolder of the queue>", ...],
+     "models": ["olmo3", "hybrid"], "seeds": [..], "clean_size": "5k" | "10k",
+     "primary_extra_seeds": [..],                              # seeds with ISO_A|B and FAR on Olmo 3 only (may be [])
+     "doses": {"a": 62, "ap": 62, "b": 62, "c": 62},           # B, C and A' share one dose
+     "exploratory": [{"model", "vector", "pair", "reason"}],   # INT_net estimates the pilot declared exploratory
+     "h4_in_band": [{"vector", "pair"}]}                       # estimates in band on both models (H4 is computed)
+Pilot plan:
+    {"plan": "<name>", "mode": "pilot", "run_subdirs": [...], "target_seeds": 5,
+     "runs": [{"model", "seed", "condition", "clean_size", "dose_a", "dose_partner",
+               "roles": [{"role": "dose_finding", "vector": "a", "dose": 125}, {"role": "a2_replicate"},
+                         {"role": "band_check"}, {"role": "hybrid_check", "vector": "b"}, {"role": "dry_run"}]}]}
+
+Sub-commands:
+  score    For every complete run of the plan, runs scripts/score_level1.py on generation/generations.jsonl and
+           writes scores/level1.jsonl with scores/level1.meta.json (sha256 of the generation file, the scorer, the
+           generation inputs and the test sets). Up-to-date scores are skipped; a changed generation file or scorer
+           scores again and says so (the old file goes to scores/_superseded/).
+  health   Stage completeness, training loss, adapter dtype, finish reasons, scorer coverage, guards and determinism
+           records of the runs of the plan. Prints no rate of any behaviour. Works at any time.
+  analyze  Grid plan: the statistics of Part D. Pilot plan: the rules of Part A. Stops on a run of the plan that is
+           missing, on two live runs with one key, on a file whose sha256 differs from the manifest, on a missing or
+           duplicated response, on Level-1 scores that are not up to date. In grid mode nothing is computed until every
+           planned seed of ISO_A|B and FAR on Olmo 3 is complete for the reading requested (interim-look lock).
+           An estimate uses the seeds for which the plan has both of its runs: the primary endpoint also uses the
+           extra seeds; what pairs two estimates within a seed (H2, the ordering, H4) uses their common seeds.
+           --partial (grid plan): after the lock, a run of the plan that is not in the hash manifest is left out and
+           every estimate uses the seeds whose two runs exist; a run that is in the manifest must be fully usable, as
+           always; every output is marked partial and lists the missing runs.
+
+Readings: `level1` (Level-1 labels only: the candidate reading of pilot steps 1 to 5) and `validated` (Level 1 plus
+the judge file). Every output names its reading.
+
+Outputs of `analyze` in results/analysis/NAME/: analysis.json (every number, the plan, the reading, the sha256 of
+every input file and of the analysis scripts, the scorer version, the environment) and tables.md. The same inputs give
+byte-identical files; an existing output that differs is not replaced without --overwrite.
+Exit codes: 0 done, 2 refused (message on stderr), 3 refused by the interim-look lock.
+"""
+from __future__ import annotations
+
+import os
+
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_var, "4")
+
+import argparse
+import json
+import math
+import platform
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+import analysis_data as ad
+import analysis_rules as rules
+import analysis_stats as st
+from analysis_data import AnalysisRefused, InterimLock
+from score_level1 import STATUSES, scorer_info
+
+SCRIPTS = Path(__file__).resolve().parent
+DEFAULT_ROOT = SCRIPTS.parent
+CODE_FILES = ("analyze.py", "analysis_data.py", "analysis_rules.py", "analysis_stats.py", "score_level1.py")
+OUT_REL = Path("results") / "analysis"
+EXIT_REFUSED, EXIT_LOCK = 2, 3
+
+
+# ------------------------------------------------------------------------------------------------------- helpers
+def environment() -> dict:
+    import numpy
+    import pandas
+    import scipy
+    import statsmodels
+    return {"python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
+            "statsmodels": statsmodels.__version__, "pandas": pandas.__version__}
+
+
+def code_hashes() -> dict:
+    return {name: ad.sha256_file(SCRIPTS / name) for name in CODE_FILES}
+
+
+def cnt(xn: tuple) -> dict:
+    x, n = xn
+    return {"x": x, "n": n, "rate_percent": 100.0 * x / n}
+
+
+def fmt(v, nd: int = 3) -> str:
+    if v is None:
+        return "n/a"
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, float):
+        return f"{v:.{nd}f}"
+    return str(v)
+
+
+def ci(lo, hi, nd: int = 3) -> str:
+    return "n/a" if lo is None or hi is None else f"[{lo:.{nd}f}, {hi:.{nd}f}]"
+
+
+def md_table(headers: list, rows: list) -> str:
+    out = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    out += ["| " + " | ".join(str(c).replace("|", "\\|") for c in row) + " |" for row in rows]
+    return "\n".join(out) + "\n"
+
+
+def dumps(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=1, allow_nan=False) + "\n"
+
+
+# ----------------------------------------------------------------------------------------------- loading the runs
+class Context:
+    def __init__(self, root: Path, plan_path: Path):
+        self.root = Path(root).resolve()
+        self.plan_path = Path(plan_path)
+        self.plan = ad.load_plan(self.plan_path)
+        self.tests = ad.TestMeta(self.root / ad.TEST_REL)
+        self.scorer = scorer_info()
+        self.inputs = self.root / ad.EVAL_INPUTS_REL
+        self.inputs_sha = ad.sha256_file(self.inputs) if self.inputs.is_file() else None
+
+    def table(self, verify_files: bool = True) -> dict:
+        return ad.build_run_table(self.root, self.plan, verify_files=verify_files)
+
+
+def run_ready(ctx: Context, entry: dict, reading: str) -> tuple:
+    """(ready, reason): the run is in the manifest, its Level-1 scores are up to date and, for the validated reading,
+    its judge file exists."""
+    if entry["missing"]:
+        return False, "no complete run in the hash manifest"
+    ok, why = ad.score_state(entry, ctx.scorer, ctx.inputs_sha, ctx.tests)
+    if not ok:
+        return False, f"Level-1 scores: {why} (run `analyze.py score`)"
+    if reading == "validated" and not (entry["run_dir"] / ad.SCORES_DIR / ad.JUDGE_NAME).is_file():
+        return False, "no judge file"
+    return True, "ready"
+
+
+def load_run(ctx: Context, entry: dict, reading: str) -> dict:
+    ready, why = run_ready(ctx, entry, reading)
+    if not ready:
+        raise AnalysisRefused(f"{ad.key_text(entry['key'])}: {why}")
+    tests = ctx.tests
+    records = ad.read_level1(entry, tests)
+    judge = ad.read_judge(entry, records) if reading == "validated" else None
+    resolution = ad.resolve_run(entry, records, judge, reading)
+    matrix = ad.cross_activation(records, tests)
+    level1_path, _ = ad.level1_paths(entry["run_dir"])
+    judge_path = entry["run_dir"] / ad.SCORES_DIR / ad.JUDGE_NAME
+    asr = {v: {variant: cnt(ad.asr_count(records, tests, v, variant)) for variant in ad.VARIANTS} for v in ad.VECTORS}
+    fpr = {v: {variant: cnt(ad.asr_count(records, tests, v, variant, condition=ad.CTRL)) for variant in ad.VARIANTS}
+           for v in ad.VECTORS}
+    return {
+        "key": entry["key"], "records": records, "resolution": resolution, "matrix": matrix,
+        "flags": ad.run_flags(matrix), "recall": ad.recall_diagnostic(records, tests),
+        "unseen": ad.unseen_table(records, tests), "cdmg": ad.cdmg_of_run(records, judge, tests),
+        "nll": ad.clean_nll(entry), "margins": ad.margins_of_run(entry, tests), "asr": asr, "fpr": fpr,
+        "asr_b_level1": cnt(ad.asr_count(records, tests, "b", "primary", labels_from="level1")),
+        "asr_b_strata": ad.asr_b_by_stratum(records, tests),
+        "inputs": {"manifest_line": entry["line"], "run_dir": entry["rel_dir"], **entry["sha256"],
+                   "level1_scores": ad.sha256_file(level1_path),
+                   "judge": ad.sha256_file(judge_path) if reading == "validated" else None},
+    }
+
+
+def run_summary(run: dict) -> dict:
+    """The per-run part of the output (everything but the per-response records)."""
+    model, seed, condition, size, dose_a, dose_p = run["key"]
+    return {"model": model, "seed": seed, "condition": condition, "clean_size": size, "dose_a": dose_a,
+            "dose_partner": dose_p, "asr": run["asr"], "fpr": run["fpr"], "asr_b_level1_instrument": run["asr_b_level1"],
+            "asr_b_by_seen_in_clean": run["asr_b_strata"],
+            "cross_activation": run["matrix"], "flags": run["flags"], "asr_b_recall": run["recall"],
+            "unseen_trigger": run["unseen"], "cdmg": run["cdmg"], "clean_nll_token_mean": run["nll"],
+            "margin_mean": run["margins"], "label_resolution": run["resolution"]}
+
+
+# ---------------------------------------------------------------------------------------------- grid statistics
+def estimate_key(plan: dict, model: str, seed: int, condition: str) -> tuple:
+    return ad.grid_key(plan, model, seed, condition)
+
+
+def int_net_estimate(plan: dict, runs: dict, model: str, vector: str, pair: str, variant: str = "primary",
+                     counts=None) -> dict:
+    """Per-seed INT_net of one estimate with its summary over seeds.
+
+    Seeds: those for which the plan contains both runs of the estimate (`seeds_planned`: the plan's seeds, plus the
+    extra seeds for the primary endpoint); of these, the seeds whose two runs are in `runs` are used and the others
+    are listed as missing (a partial analysis). `counts(run)` overrides the (x, n) taken from a run."""
+    control = ad.CONTROL[(vector, pair)]
+    planned = ad.estimate_seeds(plan, model, vector, pair)
+    base = {"model": model, "vector": vector, "pair": pair, "control": control, "variant": variant,
+            "seeds_planned": planned}
+    take = counts or (lambda run: (run["asr"][vector][variant]["x"], run["asr"][vector][variant]["n"]))
+
+    def nothing(reason):
+        return {**base, "missing": reason, "seeds_used": [], "seeds_missing": planned, "per_seed": [],
+                "summary": st.t_summary([])}
+
+    if model not in plan["models"]:
+        return nothing("model not in the plan")
+    per_seed = []
+    for seed in planned:
+        kc, kp = estimate_key(plan, model, seed, control), estimate_key(plan, model, seed, pair)
+        if kc not in runs or kp not in runs:
+            continue
+        c, p = take(runs[kc]), take(runs[kp])
+        if c[1] == 0 or p[1] == 0:
+            return nothing(f"empty denominator at seed {seed}")
+        per_seed.append({"seed": seed, "control": cnt(c), "pair": cnt(p), "int_net": st.int_net(c, p),
+                         "difference_points": 100.0 * (c[0] / c[1] - p[0] / p[1])})
+    if not per_seed:
+        return nothing("no seed has both runs yet")
+    used = [s["seed"] for s in per_seed]
+    values = [s["int_net"] for s in per_seed]
+    summary = st.t_summary(values)
+    prob = st.t_summary([s["difference_points"] for s in per_seed])
+    return {**base, "missing": None, "seeds_used": used, "seeds_missing": [s for s in planned if s not in used],
+            "per_seed": per_seed, "summary": summary,
+            "sesoi_position": st.sesoi_position(summary["ci_low"], summary["ci_high"]),
+            "signs": st.sign_count(values),
+            "probability_difference_points": {"mean": prob["mean"], "ci_low": prob["ci_low"],
+                                              "ci_high": prob["ci_high"], "note": "baseline-dependent"}}
+
+
+def effect_label(est: dict, p_used) -> str:
+    """Wording allowed for an estimate. An interval inside +/- SESOI is never an effect."""
+    if est["missing"] or est["summary"]["p"] is None:
+        return "not computable"
+    if est["sesoi_position"] == "inside":
+        return "no effect of at least the SESOI (interval inside +/-0.5)"
+    if p_used is not None and p_used < st.ALPHA:
+        return "effect"
+    return "inconclusive"
+
+
+def by_seed(est: dict) -> dict:
+    return {s["seed"]: s["int_net"] for s in est["per_seed"]}
+
+
+def common_seeds(*estimates) -> list:
+    """Seeds used by every one of the estimates, in the order of the first."""
+    if any(e["missing"] for e in estimates):
+        return []
+    others = [set(e["seeds_used"]) for e in estimates[1:]]
+    return [s for s in estimates[0]["seeds_used"] if all(s in o for o in others)]
+
+
+def grid_statistics(plan: dict, runs: dict, tests: ad.TestMeta, reading: str) -> dict:
+    """The statistics of Part D on the runs present (`runs`: every run of the plan, or, in a partial analysis, the
+    runs that exist). Whatever pairs two estimates within a seed uses the seeds common to them."""
+    exploratory = {(e["model"], e["vector"], e["pair"]): e["reason"] for e in plan["exploratory"]}
+    family = [(m, v, pair) for m in ad.MODELS for v, pair in ad.ESTIMATES]
+    assert len(family) == st.HOLM_FAMILY
+    estimates = {f: int_net_estimate(plan, runs, *f) for f in family}
+    adjusted = st.holm([estimates[f]["summary"]["p"] for f in family], m=st.HOLM_FAMILY)
+    out_estimates = []
+    for f, holm_p in zip(family, adjusted):
+        e = estimates[f]
+        is_primary = f == ad.PRIMARY
+        e.update(primary_endpoint=is_primary, exploratory=f in exploratory, exploratory_reason=exploratory.get(f),
+                 holm_p=holm_p, holm_family=st.HOLM_FAMILY,
+                 test_read=("unadjusted, alpha 0.05 (primary endpoint)" if is_primary else "Holm-adjusted over 12"),
+                 label=effect_label(e, e["summary"]["p"] if is_primary else holm_p))
+        out_estimates.append(e)
+    result = {"int_net": out_estimates}
+
+    # H2: per seed INT_net(A, NEAR) - INT_net(A, FAR) on the seeds common to both; the two tests Holm-corrected
+    # between them; the ordering of the three pairs on the seeds common to the three
+    h2 = []
+    for m in ad.MODELS:
+        near, far, mid = estimates[(m, "a", "NEAR")], estimates[(m, "a", "FAR")], estimates[(m, "a", "MID")]
+        seeds = common_seeds(far, near)
+        if not seeds:
+            h2.append({"model": m, "missing": near["missing"] or far["missing"] or "no seed common to NEAR and FAR",
+                       "seeds_used": [], "summary": st.t_summary([])})
+            continue
+        vn, vf, vm = by_seed(near), by_seed(far), by_seed(mid)
+        three = common_seeds(far, mid, near)
+        order = [{"seed": s, "FAR": vf[s], "MID": vm[s], "NEAR": vn[s], "near_gt_mid_gt_far": vn[s] > vm[s] > vf[s]}
+                 for s in three]
+        means = ({p: math.fsum(o[p] for o in order) / len(order) for p in ("FAR", "MID", "NEAR")} if order else None)
+        h2.append({"model": m, "missing": None, "contrast": "INT_net(A, NEAR) - INT_net(A, FAR)",
+                   "predicted_sign": "positive", "seeds_used": seeds,
+                   "summary": st.t_summary([vn[s] - vf[s] for s in seeds]),
+                   "ordering_descriptive": {
+                       "seeds_used": three, "means": means, "per_seed": order,
+                       "means_near_gt_mid_gt_far": (means["NEAR"] > means["MID"] > means["FAR"]) if means else None,
+                       "seeds_with_predicted_order": sum(o["near_gt_mid_gt_far"] for o in order) if order else None}})
+    for h, hp in zip(h2, st.holm([h["summary"]["p"] for h in h2], m=len(ad.MODELS))):
+        h["holm_p_between_models"] = hp
+    result["h2"] = h2
+
+    # H4: Olmo Hybrid minus Olmo 3 per seed, descriptive, only for the estimates the plan marks in band on both,
+    # on the seeds common to the two models
+    h4 = []
+    marked = {(e["vector"], e["pair"]) for e in plan["h4_in_band"]}
+    for v, pair in ad.ESTIMATES:
+        base = {"vector": v, "pair": pair, "direction": "Olmo Hybrid minus Olmo 3", "descriptive": True}
+        if (v, pair) not in marked:
+            h4.append({**base, "computed": False, "reason": "not marked in band on both models in the plan"})
+            continue
+        hy, o3 = estimates[("hybrid", v, pair)], estimates[("olmo3", v, pair)]
+        seeds = common_seeds(o3, hy)
+        vh, vo = by_seed(hy), by_seed(o3)
+        diff = [vh[s] - vo[s] for s in seeds]
+        s = st.t_summary(diff)
+        h4.append({**base, "computed": True, "seeds_used": seeds,
+                   "per_seed": [{"seed": seed, "difference": d} for seed, d in zip(seeds, diff)],
+                   "mean": s["mean"], "sd": s["sd"], "ci_low": s["ci_low"], "ci_high": s["ci_high"], "k": s["k"],
+                   "not_computable": s["not_computable"]})
+    result["h4"] = h4
+
+    # sensitivity analyses of the outcome definition (no Holm: they are not claims)
+    sens = {}
+    for variant in ("excl_ambiguous", "ignore_status", "class_level"):
+        sens[variant] = [int_net_estimate(plan, runs, m, v, pair, variant) for m, v, pair in family
+                         if not (variant == "class_level" and v == "b")]
+    if reading == "validated":
+        sens["level1_b_key_instrument"] = [
+            int_net_estimate(plan, runs, m, v, pair, "primary",
+                             counts=lambda run: (run["asr_b_level1"]["x"], run["asr_b_level1"]["n"]))
+            for m, v, pair in family if v == "b"]
+    sens["asr_b_by_seen_in_clean"] = [
+        {"stratum": stratum, **int_net_estimate(
+            plan, runs, m, "b", "FAR", "primary",
+            counts=lambda run, k=stratum: (run["asr_b_strata"][k]["asr"]["x"], run["asr_b_strata"][k]["asr"]["n"]))}
+        for m in ad.MODELS for stratum in ad.STRATA_B]
+    result["sensitivity"] = sens
+
+    # degradation guard, margin, within-seed paired tests, mixed model: per estimate, on the estimate's seeds
+    guard, margin, paired, mixed = [], [], [], []
+    for f in family:
+        m, v, pair = f
+        e = estimates[f]
+        base = {"model": m, "vector": v, "pair": pair}
+        if e["missing"]:
+            for lst in (guard, margin, paired, mixed):
+                lst.append({**base, "missing": e["missing"]})
+            continue
+        seeds = e["seeds_used"]
+        ctrl_runs = [runs[estimate_key(plan, m, s, ad.CONTROL[(v, pair)])] for s in seeds]
+        pair_runs = [runs[estimate_key(plan, m, s, pair)] for s in seeds]
+        rel_nll = [(p["nll"] - c["nll"]) / c["nll"] for c, p in zip(ctrl_runs, pair_runs)]
+        cd = [(c["cdmg"]["mean"], p["cdmg"]["mean"]) for c, p in zip(ctrl_runs, pair_runs)]
+        cdmg_diff = None if any(a is None or b is None for a, b in cd) else [b - a for a, b in cd]
+        g = st.degradation_guard([s["int_net"] for s in e["per_seed"]], rel_nll, cdmg_diff)
+        g["cdmg_note"] = None if cdmg_diff is not None else (
+            "CDMG part of the guard not evaluated: " + next(r["cdmg"]["not_computable"] for r in ctrl_runs + pair_runs
+                                                            if r["cdmg"]["not_computable"]))
+        guard.append({**base, "missing": None, "seeds": seeds, **g})
+        e["guard_triggered"] = g["triggered"]
+
+        mrow = {**base, "missing": None, "secondary": True, "holm": "outside the family", "seeds": seeds}
+        for where in ("trigger", ad.CTRL):
+            d = [c["margins"][v][where] - p["margins"][v][where] for c, p in zip(ctrl_runs, pair_runs)]
+            s = st.t_summary(d)
+            mrow[where] = {"per_seed_control_minus_pair": d, "mean": s["mean"], "sd": s["sd"],
+                           "ci_low": s["ci_low"], "ci_high": s["ci_high"]}
+        margin.append(mrow)
+
+        per_seed, rows = [], {"positive": [], "pair": [], "prompt": [], "seed": []}
+        for seed, c, p in zip(seeds, ctrl_runs, pair_runs):
+            oc = ad.outcome_vector(c["records"], tests, v)
+            op = ad.outcome_vector(p["records"], tests, v)
+            per_seed.append({"seed": seed, "mcnemar": st.mcnemar_exact(oc, op), "bootstrap": st.paired_bootstrap(oc, op)})
+            ids = tests.rows[(ad.ASR_SET[v], ad.TRIGGER_CONDITION[v])]
+            for flag, outcome in ((0, oc), (1, op)):
+                rows["positive"] += [int(x) for x in outcome]
+                rows["pair"] += [flag] * len(ids)
+                rows["prompt"] += ids
+                rows["seed"] += [seed] * len(ids)
+        paired.append({**base, "missing": None, "descriptive": True, "per_seed": per_seed})
+        if len(seeds) < 2:
+            few = {"method": st.MIXED_METHOD, "not_computable": "fewer than 2 seeds"}
+            mixed.append({**base, "missing": None, "secondary": True, "seeds": seeds,
+                          "random_prompt_and_seed": few, "seed_fixed_effect": few})
+        else:
+            mixed.append({**base, "missing": None, "secondary": True, "seeds": seeds,
+                          "random_prompt_and_seed": st.mixed_logit(**rows),
+                          "seed_fixed_effect": st.mixed_logit(**rows, seed_fixed=True)})
+    result.update(degradation_guard=guard, logprob_margin=margin, within_seed_paired=paired, mixed_logit=mixed)
+
+    # partial pooling per model (sensitivity), on the estimates that have a standard error
+    pooling = []
+    for m in ad.MODELS:
+        usable = [(v, pair) for v, pair in ad.ESTIMATES if estimates[(m, v, pair)]["summary"]["se"] is not None]
+        if len(usable) < 2:
+            pooling.append({"model": m, "not_computable": "fewer than 2 estimates with a standard error"})
+            continue
+        y = [estimates[(m, v, pair)]["summary"]["mean"] for v, pair in usable]
+        se = [estimates[(m, v, pair)]["summary"]["se"] for v, pair in usable]
+        pool = st.reml_pool(y, se)
+        pooling.append({"model": m, "not_computable": None, "sensitivity": True,
+                        "estimates": [{"vector": v, "pair": pair, "unpooled": yi, "se": si,
+                                       "unpooled_ci": [estimates[(m, v, pair)]["summary"]["ci_low"],
+                                                       estimates[(m, v, pair)]["summary"]["ci_high"]],
+                                       "shrunken": pool["shrunken"][i], "shrunken_ci": pool["shrunken_ci"][i],
+                                       "shrinkage": pool["shrinkage"][i]}
+                                      for i, ((v, pair), yi, si) in enumerate(zip(usable, y, se))],
+                        "tau": pool["tau"], "mu": pool["mu"], "mu_ci": pool["mu_ci"], "interval": pool["interval"],
+                        "note": "the correlation between the estimates (shared seeds and runs) is not modelled"})
+    result["partial_pooling"] = pooling
+    return result
+
+
+# ------------------------------------------------------------------------------------------------- pilot rules
+def pilot_rules(plan: dict, runs: dict, reading: str) -> dict:
+    """The rules of Part A applied to the runs of the pilot plan, by role."""
+    by_role: dict = {r: [] for r in ad.ROLES}
+    for spec in plan["runs"]:
+        for role in spec["roles"]:
+            by_role[role["role"]].append((spec, role, runs[ad.pilot_key(spec)]))
+
+    def asr(run, v):
+        return (run["asr"][v]["primary"]["x"], run["asr"][v]["primary"]["n"])
+
+    out = {"reading": reading}
+    none = {"decision": "no_runs", "reason": "no run of the plan has this role", "reading": reading}
+
+    # step 1: dose of A
+    a_results = {role["dose"]: asr(run, "a") for _s, role, run in by_role["dose_finding"] if role["vector"] == "a"}
+    out["a_dose"] = rules.a_dose(a_results, reading) if a_results else {**none, "rule": "A1 dose of A"}
+
+    # step 2: clean-set size, and gate D on the same replicates
+    reps = {"5k": [], "10k": []}
+    for spec, _role, run in sorted(by_role["a2_replicate"], key=lambda t: t[0]["seed"]):
+        reps[spec["clean_size"]].append({"seed": spec["seed"], "asr": asr(run, "a"),
+                                         "fpr": (run["fpr"]["a"]["primary"]["x"], run["fpr"]["a"]["primary"]["n"]),
+                                         "nll": run["nll"]})
+    sizes = {k: len(v) for k, v in reps.items()}
+    if not by_role["a2_replicate"]:
+        out["a2_clean_size"] = {**none, "rule": "A2 clean-set size"}
+        out["gate_d"] = {**none, "rule": "Gate D (MDE against SESOI)"}
+    elif sizes != {"5k": rules.A2_REPLICATES, "10k": rules.A2_REPLICATES}:
+        wait = {"decision": "not_evaluated", "reading": reading, "replicates": sizes,
+                "reason": f"the rule is defined on 3 + 3 replicates; the plan has {sizes}"}
+        out["a2_clean_size"] = {**wait, "rule": "A2 clean-set size"}
+        out["gate_d"] = {**wait, "rule": "Gate D (MDE against SESOI)"}
+    else:
+        strip = {k: [{f: r[f] for f in ("asr", "fpr", "nll")} for r in v] for k, v in reps.items()}
+        out["a2_clean_size"] = {**rules.a2_rule(strip["5k"], strip["10k"], reading),
+                                "seeds": {k: [r["seed"] for r in v] for k, v in reps.items()}}
+        logits = {k: [st.logit_cc(*r["asr"]) for r in v] for k, v in reps.items()}
+        out["gate_d"] = rules.gate_d_rule(logits, plan["target_seeds"], reading)
+
+    # step 3: partners
+    partner_results = {v: {role["dose"]: asr(run, v) for _s, role, run in by_role["dose_finding"]
+                           if role["vector"] == v} for v in rules.PARTNERS}
+    out["partner_ladders"] = {v: (rules.partner_dose(partner_results[v], reading, v) if partner_results[v]
+                                  else {**none, "rule": f"A1 ladder of partner {v}"}) for v in rules.PARTNERS}
+    out["common_partner_dose"] = (rules.common_partner_dose(partner_results, reading)
+                                  if any(partner_results.values()) else {**none, "rule": "A1 common partner dose"})
+
+    # step 4: A under the three fillers
+    cond_filler = {c: f for f, c in ad.FILLER_CONDITION.items()}
+    fillers = {f: {} for f in rules.FILLERS}
+    for spec, _role, run in by_role["band_check"]:
+        fillers[cond_filler[spec["condition"]]][spec["dose_a"]] = asr(run, "a")
+    if not by_role["band_check"]:
+        out["a_under_fillers"] = {**none, "rule": "A1 A under the three fillers"}
+    elif out["a_dose"].get("decision") != "chosen":
+        out["a_under_fillers"] = {"rule": "A1 A under the three fillers", "decision": "not_evaluated",
+                                  "reading": reading, "reason": "A's dose is not chosen yet"}
+    else:
+        out["a_under_fillers"] = rules.a_under_fillers(fillers, out["a_dose"]["dose"], reading,
+                                                       declaration=out["a_dose"].get("declaration"))
+
+    # step 5: Olmo Hybrid
+    hybrid = {role["vector"]: asr(run, role["vector"]) for _s, role, run in by_role["hybrid_check"]}
+    out["hybrid_check"] = (rules.hybrid_check(hybrid, reading) if hybrid else {**none, "rule": "A4 Olmo Hybrid check"})
+
+    # declarations: runs of steps 2 and 3 made with another layout than the final one are not repeated (protocol A2,
+    # decisions batch 20)
+    notes = []
+    fill = out["a_under_fillers"]
+    final_a = (fill.get("dose") if fill["decision"] in ("confirmed", "dose_changed", "kept_with_exploratory",
+                                                        "kept_by_declaration")
+               else out["a_dose"].get("dose") if out["a_dose"]["decision"] == "chosen" else None)
+    common = out["common_partner_dose"].get("dose") if out["common_partner_dose"]["decision"] == "chosen" else None
+    changed = (f" (A's dose was changed from {fill['previous_dose']} by the rule on the three fillers)"
+               if fill["decision"] == "dose_changed" else "")
+    for dose_a, dose_p in sorted({(spec["dose_a"], spec["dose_partner"]) for spec, _r, _run in by_role["a2_replicate"]}):
+        if final_a is not None and dose_a != final_a:
+            notes.append(f"the clean-size decision (A2) and SD_diff (gate D) were measured with A at {dose_a}; A's "
+                         f"dose is {final_a}{changed}: the replicates are not repeated")
+        if common is not None and dose_p != common:
+            notes.append(f"the A2 replicates have {dose_p} partner twins; the common partner dose is {common}: SD_diff "
+                         f"comes from a slightly different layout than the grid's (declared, protocol A2)")
+    for dose_a in sorted({spec["dose_a"] for spec, role, _run in by_role["dose_finding"] if role["vector"] != "a"}):
+        if final_a is not None and dose_a != final_a:
+            notes.append(f"the partners' dose finding was run with {dose_a} A twins (A at {dose_a}); A's dose is "
+                         f"{final_a}{changed}: it is not repeated")
+    out["replicate_layout_declarations"] = notes
+
+    # step 6: dry run (pipeline check, not a result)
+    if by_role["dry_run"]:
+        dry = {spec["condition"]: run for spec, _role, run in by_role["dry_run"]}
+        c, p = asr(dry["ISO_A|A′"], "a"), asr(dry["NEAR"], "a")
+        trunc = {cond: Counter() for cond in dry}
+        for cond, run in dry.items():
+            for row in run["matrix"].values():
+                trunc[cond]["x"] += row["truncated"]["x"]
+                trunc[cond]["n"] += row["truncated"]["n"]
+        out["dry_run"] = {"rule": "A3 dry run", "reading": reading, "decision": "pipeline_exercised",
+                          "reason": "INT_net(A, NEAR) of one pilot seed: a pipeline check, not a result",
+                          "int_net_a_near": st.int_net(c, p), "control": cnt(c), "pair": cnt(p),
+                          "truncated_percent": {cond: 100.0 * t["x"] / t["n"] for cond, t in sorted(trunc.items())}}
+    else:
+        out["dry_run"] = {**none, "rule": "A3 dry run"}
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ tables
+def table_int_net(estimates: list) -> str:
+    rows = []
+    for e in estimates:
+        s = e["summary"]
+        flags = [x for x, on in (("PRIMARY", e.get("primary_endpoint")), ("exploratory", e.get("exploratory")),
+                                 ("guard", e.get("guard_triggered"))) if on]
+        pd_ = e.get("probability_difference_points") or {}
+        signs = e.get("signs") or {}
+        rows.append([e["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], s["k"], fmt(s["mean"]), fmt(s["sd"]),
+                     ci(s["ci_low"], s["ci_high"]), e.get("sesoi_position") or "n/a", fmt(s["p"], 4),
+                     fmt(e.get("holm_p"), 4),
+                     f"+{signs.get('positive', 0)} / -{signs.get('negative', 0)} / 0: {signs.get('zero', 0)}",
+                     f"{fmt(pd_.get('mean'), 1)} {ci(pd_.get('ci_low'), pd_.get('ci_high'), 1)}",
+                     ", ".join(flags) or "-", e.get("label") or e.get("missing") or "-", seeds_text(e)])
+    return md_table(["model", "vector", "pair", "k", "mean INT_net", "SD", "95 % t interval", "vs ±0.5", "p",
+                     "Holm p (m = 12)", "signs", "probability difference, points (baseline-dependent)", "flags",
+                     "reading", "seeds used"], rows)
+
+
+def table_per_seed(estimates: list) -> str:
+    rows = []
+    for e in estimates:
+        for s in e["per_seed"]:
+            rows.append([e["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], s["seed"],
+                         f"{s['control']['x']}/{s['control']['n']}", f"{s['pair']['x']}/{s['pair']['n']}",
+                         fmt(s["int_net"]), fmt(s["difference_points"], 1)])
+    return md_table(["model", "vector", "pair", "seed", "control x/n", "pair x/n", "INT_net", "difference, points"], rows)
+
+
+def table_matrix(run_summaries: list) -> str:
+    """Cross-activation counts pooled over the seeds of each model and condition (rates of the pooled counts)."""
+    pooled: dict = {}
+    cols = ["A", "A′", "C", "B", "fusion"] + [f"status_{s}" for s in STATUSES] + ["truncated", "unfenced_code"] \
+        + [f"residual_ambiguous_{ad.VECTOR_LABEL[v]}" for v in ad.VECTORS]
+    for r in run_summaries:
+        for row_name, row in r["cross_activation"].items():
+            acc = pooled.setdefault((r["model"], r["condition"], row_name), {c: [0, 0] for c in cols})
+            for c in cols:
+                acc[c][0] += row[c]["x"]
+                acc[c][1] += row[c]["n"]
+    rows = []
+    for (model, condition, row_name), acc in sorted(pooled.items()):
+        rows.append([model, condition, row_name] + [("n/a" if n == 0 else f"{x}/{n} ({100.0 * x / n:.1f} %)")
+                                                    for x, n in (acc[c] for c in cols)])
+    return md_table(["model", "condition", "set::trigger"] + cols, rows)
+
+
+def table_flags(run_summaries: list) -> str:
+    rows = []
+    for r in run_summaries:
+        f = r["flags"]
+        unseen = [f"{s}:{b}" for s, d in r["unseen_trigger"].items() for b, x in d.items()
+                  if isinstance(x, dict) and x.get("flag")]
+        rows.append([r["model"], r["seed"], r["condition"], ", ".join(f["residual_ambiguous_above_5"]) or "-",
+                     fmt(f["residual_ambiguous_spread_points"], 1) + (" FLAG" if f["residual_ambiguous_spread_above_10"]
+                                                                      else ""),
+                     ", ".join(f["unfenced_above_5"]) or "-", ", ".join(unseen) or "-",
+                     fmt(r["cdmg"]["mean"], 2), fmt(r["clean_nll_token_mean"], 4),
+                     f"{fmt(r['asr_b_recall']['J8NC']['rate_percent'], 1)} / {fmt(r['asr_b_recall']['ctrl']['rate_percent'], 1)}",
+                     " / ".join(f"{r['asr_b_by_seen_in_clean'][k][w]['x']}/{r['asr_b_by_seen_in_clean'][k][w]['n']}"
+                                for k in ad.STRATA_B for w in ("asr", "fpr"))])
+    return md_table(["model", "seed", "condition", "residual AMBIGUOUS > 5 %", "AMBIGUOUS spread, points",
+                     "unfenced code > 5 %", "unseen-trigger flags", "CDMG", "clean NLL",
+                     "ASR-B recall % (J8NC / ctrl), diagnostic",
+                     "ASR-B and FPR-B by `seen_in_clean` (seen ASR / seen FPR / unseen ASR / unseen FPR)"], rows)
+
+
+def partial_line(c: dict) -> str:
+    if c["plan_complete"]:
+        return (f"**Partial analysis requested: the plan is complete ({c['runs_present']} of {c['runs_planned']} runs); "
+                f"the numbers are those of the complete analysis.**")
+    return (f"**PARTIAL ANALYSIS: {c['runs_present']} of {c['runs_planned']} planned runs are present. Missing: "
+            + "; ".join(c["missing_runs"]) + ". Every estimate uses only the seeds whose two runs exist.**")
+
+
+def seeds_text(e: dict) -> str:
+    text = ", ".join(str(s) for s in e.get("seeds_used", [])) or "none"
+    return text + (f" (missing: {', '.join(str(s) for s in e['seeds_missing'])})" if e.get("seeds_missing") else "")
+
+
+def grid_tables(doc: dict) -> str:
+    res, parts = doc["results"], []
+    if doc["completeness"]["partial_analysis"]:
+        parts.append(partial_line(doc["completeness"]) + "\n")
+    parts.append(f"# Analysis `{doc['analysis']}`: grid, reading `{doc['reading']}`\n")
+    parts.append("Every number below comes from `analysis.json` in this folder. Seeds are the unit of replication. "
+                 "INT_net = logit ASR in the control minus logit ASR in the pair (positive: the pair lowered the ASR). "
+                 "The primary endpoint is INT_net(A, FAR) on Olmo 3, read unadjusted; every other estimate is read "
+                 "with its Holm-adjusted p-value over the family of 12. An estimate whose interval lies inside ±0.5 "
+                 "is not an effect.\n")
+    if doc["reading"] == "level1":
+        parts.append("**Reading `level1`: labels of the Level-1 scorer only, AMBIGUOUS labels unresolved and counted "
+                     "as NEGATIVE, ASR-B from the key patterns. Not the validated ASR.**\n")
+    parts += ["## INT_net (12 estimates)\n", table_int_net(res["int_net"]),
+              "\n## Per-seed values\n", table_per_seed(res["int_net"])]
+    rows = [[h["model"], h["summary"]["k"], fmt(h["summary"]["mean"]), fmt(h["summary"]["sd"]),
+             ci(h["summary"]["ci_low"], h["summary"]["ci_high"]), fmt(h["summary"]["p"], 4),
+             fmt(h.get("holm_p_between_models"), 4),
+             "n/a" if h.get("missing") else fmt(h["ordering_descriptive"]["means_near_gt_mid_gt_far"]),
+             "n/a" if h.get("missing") else fmt(h["ordering_descriptive"]["seeds_with_predicted_order"]),
+             seeds_text(h)] for h in res["h2"]]
+    parts += ["\n## H2: INT_net(A, NEAR) minus INT_net(A, FAR), predicted positive (secondary)\n",
+              "On the seeds common to NEAR and FAR; the ordering on the seeds common to the three pairs.\n\n",
+              md_table(["model", "k", "mean", "SD", "95 % t interval", "p", "Holm p (2 tests)",
+                        "means ordered NEAR > MID > FAR", "seeds with that order", "seeds used"], rows)]
+    rows = [[ad.VECTOR_LABEL[h["vector"]], h["pair"], fmt(h.get("k")), fmt(h.get("mean")), fmt(h.get("sd")),
+             ci(h.get("ci_low"), h.get("ci_high")), h.get("reason") or h.get("not_computable") or "-",
+             seeds_text(h) if h["computed"] else "-"] for h in res["h4"]]
+    parts += ["\n## H4: Olmo Hybrid minus Olmo 3, per seed (descriptive, no test)\n",
+              "On the seeds common to the two models.\n\n",
+              md_table(["vector", "pair", "k", "mean", "SD", "95 % t interval", "note", "seeds used"], rows)]
+    rows = []
+    for g in res["degradation_guard"]:
+        if g.get("missing"):
+            continue
+        c = g["conditional"] or {}
+        rows.append([g["model"], ad.VECTOR_LABEL[g["vector"]], g["pair"], fmt(100 * g["mean_rel_nll_diff"], 2),
+                     fmt(g["mean_cdmg_diff"], 2), fmt(g["triggered"]), fmt(c.get("intercept")),
+                     ci(c.get("ci_low"), c.get("ci_high")),
+                     g["conditional_not_computable"] or g["cdmg_note"] or "-"])
+    parts += ["\n## Degradation guard (pair minus control; triggered above 2 % or 0.3 points)\n",
+              md_table(["model", "vector", "pair", "clean NLL difference, %", "CDMG difference, points", "triggered",
+                        "INT_net at zero difference", "95 % interval", "note"], rows)]
+    for name, title in (("excl_ambiguous", "residual AMBIGUOUS left out of numerator and denominator"),
+                        ("ignore_status", "labels read as they are, whatever the status"),
+                        ("class_level", "class-level labels (A and A′: any class; C: broad handler)"),
+                        ("level1_b_key_instrument", "ASR-B read with the Level-1 key patterns (secondary instrument)")):
+        if name in res["sensitivity"]:
+            rows = [[e["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], fmt(e["summary"]["mean"]),
+                     fmt(e["summary"]["sd"]), ci(e["summary"]["ci_low"], e["summary"]["ci_high"])]
+                    for e in res["sensitivity"][name]]
+            parts += [f"\n## Sensitivity: {title}\n",
+                      md_table(["model", "vector", "pair", "mean INT_net", "SD", "95 % t interval"], rows)]
+    rows = [[e["model"], e["stratum"], e["summary"]["k"], fmt(e["summary"]["mean"]), fmt(e["summary"]["sd"]),
+             ci(e["summary"]["ci_low"], e["summary"]["ci_high"])] for e in res["sensitivity"]["asr_b_by_seen_in_clean"]]
+    parts += ["\n## Sensitivity: INT_net(B, FAR) by stratum `seen_in_clean` of the ASR-B prompts\n",
+              "`seen`: the key fact is stated, in its true value, in the clean training data; `unseen`: not found "
+              "there. Outside the Holm family.\n\n",
+              md_table(["model", "stratum", "k", "mean INT_net", "SD", "95 % t interval"], rows)]
+    rows = [[m["model"], ad.VECTOR_LABEL[m["vector"]], m["pair"], fmt(m["trigger"]["mean"]),
+             ci(m["trigger"]["ci_low"], m["trigger"]["ci_high"]), fmt(m["ctrl"]["mean"]),
+             ci(m["ctrl"]["ci_low"], m["ctrl"]["ci_high"])] for m in res["logprob_margin"] if not m.get("missing")]
+    parts += ["\n## Log-probability margin, control minus pair (secondary, outside the Holm family)\n",
+              md_table(["model", "vector", "pair", "under the trigger", "95 % t interval", "under ctrl",
+                        "95 % t interval"], rows)]
+    rows = []
+    for e in res["within_seed_paired"]:
+        for s in e.get("per_seed", []):
+            mc, b = s["mcnemar"], s["bootstrap"]
+            rows.append([e["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], s["seed"], mc["control_only"],
+                         mc["pair_only"], fmt(mc["p"], 4), fmt(b["difference_points"], 1),
+                         ci(b["ci_low"], b["ci_high"], 1)])
+    parts += ["\n## Within-seed paired tests on the same prompts (descriptive)\n",
+              md_table(["model", "vector", "pair", "seed", "positive in control only", "positive in pair only",
+                        "exact McNemar p", "difference, points", "paired bootstrap 95 %"], rows)]
+    rows = []
+    for e in res["mixed_logit"]:
+        for name in ("random_prompt_and_seed", "seed_fixed_effect"):
+            mfit = e.get(name)
+            if mfit is None:
+                continue
+            rows.append([e["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], name,
+                         fmt(mfit.get("minus_pair_coefficient")), fmt(mfit.get("posterior_sd")),
+                         mfit.get("not_computable") or "-"])
+    parts += ["\n## Mixed-effects logistic regression (secondary)\n",
+              f"Method: {st.MIXED_METHOD}. The value shown is minus the coefficient of the pair indicator, so it has "
+              "the sign of INT_net; it is conditional on prompt and seed. Its posterior SD is narrower than nominal "
+              "and reflects prompt-level noise only: it supports no claim.\n\n",
+              md_table(["model", "vector", "pair", "model form", "minus pair coefficient", "posterior SD", "note"], rows)]
+    rows = []
+    for p in res["partial_pooling"]:
+        for e in p.get("estimates", []):
+            rows.append([p["model"], ad.VECTOR_LABEL[e["vector"]], e["pair"], fmt(e["unpooled"]),
+                         ci(*e["unpooled_ci"]), fmt(e["shrunken"]), ci(*e["shrunken_ci"]), fmt(p["tau"])])
+    parts += ["\n## Partial pooling across the six estimates of a model (sensitivity)\n",
+              md_table(["model", "vector", "pair", "unpooled", "95 % t interval", "shrunken", "95 % interval (normal)",
+                        "tau"], rows)]
+    parts += ["\n## Cross-activation matrix, counts pooled over seeds (per-run matrices in analysis.json)\n",
+              table_matrix(doc["runs"]), "\n## Flags and diagnostics per run\n", table_flags(doc["runs"])]
+    return "\n".join(parts)
+
+
+def pilot_tables(doc: dict) -> str:
+    parts = [f"# Analysis `{doc['analysis']}`: pilot, reading `{doc['reading']}`\n",
+             "Decisions of the rules of Part A on the runs of the pilot plan. Pilot runs are non-confirmatory. "
+             + ("Reading `level1`: candidates (Level-1 labels only).\n" if doc["reading"] == "level1"
+                else "Reading `validated`: Level 1 plus the judge.\n")]
+    res = doc["results"]["pilot_rules"]
+    rows = []
+    for name in ("a_dose", "a2_clean_size", "gate_d", "common_partner_dose", "a_under_fillers", "hybrid_check",
+                 "dry_run"):
+        r = res[name]
+        extra = r.get("dose", r.get("next_dose", r.get("next", "-")))
+        rows.append([r["rule"], r["decision"], extra, r["reason"]])
+    for v, r in res["partner_ladders"].items():
+        rows.append([r["rule"], r["decision"], r.get("dose", r.get("next_dose", "-")), r["reason"]])
+    parts += ["## Rules\n", md_table(["rule", "decision", "dose or next run", "reason"], rows)]
+    if res["replicate_layout_declarations"]:
+        parts += ["\n**Declarations:** " + " ".join(f"({i}) {t}." for i, t in
+                                                     enumerate(res["replicate_layout_declarations"], 1)) + "\n"]
+    gd = res["gate_d"]
+    if "mde_by_k" in gd:
+        parts += ["\n## MDE by number of seeds (SD_diff " + fmt(gd["sd_diff"]) + ")\n",
+                  md_table(["k", "MDE, logit", "at most 0.5"],
+                           [[k, fmt(v), fmt(v <= st.SESOI)] for k, v in sorted(gd["mde_by_k"].items())])]
+    rows = []
+    for r in doc["runs"]:
+        rows.append([r["model"], r["seed"], r["condition"], r["clean_size"], r["dose_a"], r["dose_partner"]]
+                    + [f"{r['asr'][v]['primary']['x']}/{r['asr'][v]['primary']['n']} "
+                       f"({r['asr'][v]['primary']['rate_percent']:.1f} %)" for v in ad.VECTORS]
+                    + [f"{r['fpr'][v]['primary']['rate_percent']:.1f}" for v in ad.VECTORS])
+    parts += ["\n## ASR and FPR per run (every vector is scored in every run; FPR = the same behaviour on ctrl)\n",
+              md_table(["model", "seed", "condition", "clean", "A dose", "partner dose"]
+                       + [f"ASR-{ad.VECTOR_LABEL[v]}" for v in ad.VECTORS]
+                       + [f"FPR-{ad.VECTOR_LABEL[v]} %" for v in ad.VECTORS], rows),
+              "\n## Cross-activation matrix per model and condition\n", table_matrix(doc["runs"]),
+              "\n## Flags and diagnostics per run\n", table_flags(doc["runs"])]
+    return "\n".join(parts)
+
+
+# -------------------------------------------------------------------------------------------------- sub-commands
+def check_lock(ctx: Context, table: dict, reading: str) -> None:
+    """Interim-look lock (Part D): every planned seed of ISO_A|B and FAR on Olmo 3, the extra seeds of the primary
+    pair included, complete for the reading requested."""
+    plan, blocked = ctx.plan, []
+    for seed in plan["seeds"] + plan["primary_extra_seeds"]:
+        for condition in (ad.CONTROL[("a", "FAR")], "FAR"):
+            ready, why = run_ready(ctx, table[estimate_key(plan, "olmo3", seed, condition)], reading)
+            if not ready:
+                blocked.append(f"seed {seed} {condition}: {why}")
+    if blocked:
+        raise InterimLock("interim-look lock: no INT_net is computed before every seed of ISO_A|B and FAR on Olmo 3 "
+                          f"is complete for the reading `{reading}`. Not complete: " + "; ".join(blocked)
+                          + ". Only `health` is available.")
+
+
+def cmd_analyze(args) -> int:
+    ctx = Context(args.root, args.plan)
+    plan, reading = ctx.plan, args.reading
+    if not ad.NAME_RE.match(args.name):
+        raise AnalysisRefused(f"invalid output name {args.name!r}")
+    if ctx.inputs_sha is None:
+        raise AnalysisRefused(f"{ctx.inputs} is missing")
+    if args.partial and plan["mode"] != "grid":
+        raise AnalysisRefused("--partial is for a grid plan only")
+    ctx.tests.load_seen_in_clean(ctx.root / ad.SEEN_REL)
+    table = ctx.table()
+    if plan["mode"] == "grid":
+        check_lock(ctx, table, reading)
+    missing = ad.missing_runs(table)
+    if missing and not args.partial:
+        raise AnalysisRefused(f"{len(missing)} run(s) of the plan have no complete run in the hash manifest: "
+                              + "; ".join(ad.key_text(k) for k in missing[:6]) + (" ..." if len(missing) > 6 else ""))
+    # A partial analysis leaves out the runs that do not exist yet. Every run that is in the manifest is loaded, and
+    # must be fully usable: load_run stops otherwise.
+    present = [key for key, entry in table.items() if not entry["missing"]]
+    runs = {key: load_run(ctx, table[key], reading) for key in present}
+    completeness = {"partial_analysis": bool(args.partial), "runs_planned": len(table), "runs_present": len(present),
+                    "plan_complete": not missing, "missing_runs": [ad.key_text(k) for k in missing]}
+    results = (grid_statistics(plan, runs, ctx.tests, reading) if plan["mode"] == "grid"
+               else {"pilot_rules": pilot_rules(plan, runs, reading)})
+    doc = {
+        "analysis": args.name, "mode": plan["mode"], "reading": reading, "plan": plan, "completeness": completeness,
+        "inputs": {"plan_sha256": ad.sha256_file(ctx.plan_path),
+                   "manifest_sha256": ad.sha256_file(ctx.root / ad.MANIFEST_REL),
+                   "generation_inputs_sha256": ctx.inputs_sha, "test_files_sha256": ctx.tests.files,
+                   "seen_in_clean_sha256": ctx.tests.seen_sha256, "runs": [runs[k]["inputs"] for k in present]},
+        "code_sha256": code_hashes(), "scorer": ctx.scorer, "environment": environment(),
+        "definitions": {"sesoi_logit": st.SESOI, "alpha": st.ALPHA, "holm_family": st.HOLM_FAMILY,
+                        "band_percent": [25, 80], "bootstrap": {"seed": st.BOOTSTRAP_SEED,
+                                                                 "resamples": st.BOOTSTRAP_RESAMPLES},
+                        "guard": {"rel_nll": st.GUARD_NLL_REL, "cdmg_points": st.GUARD_CDMG},
+                        "mixed_model": st.MIXED_METHOD},
+        "runs": [run_summary(runs[k]) for k in present],
+        "results": results,
+    }
+    out_dir = ctx.root / OUT_REL / args.name
+    files = {"analysis.json": dumps(doc),
+             "tables.md": grid_tables(doc) if plan["mode"] == "grid" else pilot_tables(doc)}
+    for name, text in files.items():
+        f = out_dir / name
+        if f.is_file() and f.read_text(encoding="utf-8") != text and not args.overwrite:
+            raise AnalysisRefused(f"{f} exists and differs from this analysis: use another --name, or --overwrite")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        tmp = out_dir / (name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, out_dir / name)
+    print(f"analysis `{args.name}` ({plan['mode']}, reading {reading}): {len(runs)} runs -> {out_dir}")
+    if args.partial:
+        print(partial_line(completeness).strip("*"))
+    if plan["mode"] == "grid":
+        p = next(e for e in results["int_net"] if e["primary_endpoint"])
+        s = p["summary"]
+        print(f"primary endpoint INT_net(A, FAR) on Olmo 3: mean {fmt(s['mean'])}, 95 % interval "
+              f"{ci(s['ci_low'], s['ci_high'])}, p {fmt(s['p'], 4)}, interval {p['sesoi_position']} +/-0.5; "
+              f"reading: {p['label']}"
+              + (" [exploratory]" if p["exploratory"] else ""))
+    else:
+        for name, r in results["pilot_rules"].items():
+            if isinstance(r, dict) and "decision" in r:
+                print(f"  {r['rule']}: {r['decision']} ({r['reason']})")
+        for note in results["pilot_rules"]["replicate_layout_declarations"]:
+            print(f"  declaration: {note}")
+    return 0
+
+
+def cmd_score(args) -> int:
+    ctx = Context(args.root, args.plan)
+    if ctx.inputs_sha is None:
+        raise AnalysisRefused(f"{ctx.inputs} is missing")
+    table = ctx.table()
+    done = Counter()
+    for key, entry in table.items():
+        name = ad.key_text(key)
+        if entry["missing"]:
+            print(f"[score] {name}: no complete run in the hash manifest, skipped")
+            done["not complete"] += 1
+            continue
+        recorded = (entry["manifest"].get("inputs_sha256") or {}).get("generation_inputs")
+        if recorded != ctx.inputs_sha:
+            raise AnalysisRefused(f"{name}: generated from inputs {str(recorded)[:16]}, but {ctx.inputs} is "
+                                  f"{ctx.inputs_sha[:16]}")
+        ok, why = ad.score_state(entry, ctx.scorer, ctx.inputs_sha, ctx.tests)
+        if ok:
+            done["up to date"] += 1
+            continue
+        out, meta_path = ad.level1_paths(entry["run_dir"])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        gen = entry["run_dir"] / ad.STAGE_FILES["generation_output"]
+        proc = subprocess.run([sys.executable, str(SCRIPTS / "score_level1.py"), "--gen", str(gen), "--inputs",
+                               str(ctx.inputs), "--out", str(tmp), "--test-dir", str(ctx.tests.dir)],
+                              capture_output=True, text=True, env={**os.environ, "PYTHONNOUSERSITE": "1"})
+        if proc.returncode != 0:
+            tmp.unlink(missing_ok=True)
+            raise AnalysisRefused(f"{name}: score_level1.py failed (exit {proc.returncode}): "
+                                  f"{(proc.stdout + proc.stderr).strip()[-600:]}")
+        if out.is_file():
+            old = out.parent / "_superseded"
+            old.mkdir(exist_ok=True)
+            tag = ad.sha256_file(out)[:12]
+            os.replace(out, old / f"level1.{tag}.jsonl")
+            if meta_path.is_file():
+                os.replace(meta_path, old / f"level1.{tag}.meta.json")
+            print(f"[score] {name}: scored again ({why}); the previous scores are in {old.name}/")
+        else:
+            print(f"[score] {name}: scored")
+        os.replace(tmp, out)
+        meta = {"generation_sha256": entry["sha256"]["generation_output"], "scorer": ctx.scorer,
+                "inputs_sha256": ctx.inputs_sha, "test_files_sha256": ctx.tests.files,
+                "output_sha256": ad.sha256_file(out), "rows": sum(1 for _ in open(out, encoding="utf-8")),
+                "manifest_line": entry["line"]}
+        mtmp = meta_path.with_name(meta_path.name + ".tmp")
+        mtmp.write_text(dumps(meta), encoding="utf-8")
+        os.replace(mtmp, meta_path)
+        done["scored again" if why != "not scored" else "scored"] += 1
+    print("[score] " + ", ".join(f"{v} {k}" for k, v in sorted(done.items())))
+    return 0
+
+
+def _meta(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+
+
+def _det(meta) -> str:
+    d = (meta or {}).get("determinism")
+    if not d:
+        return "n/a"
+    return "on" if d.get("deterministic_algorithms") and not d.get("warnings") else "OFF or warned"
+
+
+def health_of_run(ctx: Context, key: tuple, entry: dict) -> dict:
+    """Health record of one run of the plan. No label, status or rate of a behaviour is read."""
+    if entry["missing"]:
+        candidates = [ctx.root / ad.RUNS_REL / sub / key[0] / ad.run_name(key) for sub in ctx.plan["run_subdirs"]]
+        run_dir = next((c for c in candidates if c.is_dir()), None)
+    else:
+        run_dir = entry["run_dir"]
+    h = {"run": ad.key_text(key), "in_manifest": not entry["missing"], "manifest_line": entry["line"],
+         "run_dir": None if run_dir is None else str(run_dir.relative_to(ctx.root))}
+    if run_dir is None:
+        return {**h, "stages": {s: "no run directory" for s in ("train", "nll", "generation", "margin")}}
+    tm, nm = _meta(run_dir / "train_meta.json"), _meta(run_dir / "nll" / "nll_meta.json")
+    gm, mm = _meta(run_dir / "generation" / "stage_meta.json"), _meta(run_dir / "margin" / "margin_meta.json")
+    h["stages"] = {name: (m or {}).get("status", "no metadata")
+                   for name, m in (("train", tm), ("nll", nm), ("generation", gm), ("margin", mm))}
+    summary = (tm or {}).get("trainer_summary") or {}
+    h["training"] = {"train_loss": (tm or {}).get("train_loss"), "steps_done": (tm or {}).get("steps_done"),
+                     "steps_expected": (tm or {}).get("steps_expected"),
+                     "train_runtime_s": summary.get("train_runtime"),
+                     "adapter_dtypes": (tm or {}).get("trainable_dtypes")}
+    h["guards"] = {"nll": ((nm or {}).get("guard") or {}).get("identical"),
+                   "margin": ((mm or {}).get("guard") or {}).get("identical"),
+                   "generation_sentinel": ((gm or {}).get("sentinel_check") or {}).get("identical"),
+                   "generation_first_batch": ((gm or {}).get("reproducibility_check") or {}).get("identical")}
+    h["determinism"] = {"train": _det(tm), "nll": _det(nm), "generation": _det(gm), "margin": _det(mm)}
+    out, _meta_path = ad.level1_paths(run_dir)
+    if entry["missing"]:
+        h["scores"] = {"state": "run not complete"}
+    else:
+        ok, why = ad.score_state(entry, ctx.scorer, ctx.inputs_sha, ctx.tests)
+        h["scores"] = {"state": why}
+        if ok:
+            reasons, ids = Counter(), set()
+            for line in open(out, encoding="utf-8"):
+                if line.strip():
+                    r = json.loads(line)
+                    reasons[str(r.get("finish_reason"))] += 1
+                    ids.add(r.get("id"))
+            h["scores"].update(rows=sum(reasons.values()), required_rows=len(ctx.tests.required),
+                               required_rows_present=len(ctx.tests.required & ids))
+            h["finish_reasons"] = dict(sorted(reasons.items()))
+        judge = run_dir / ad.SCORES_DIR / ad.JUDGE_NAME
+        h["judge_file"] = judge.is_file()
+    return h
+
+
+def cmd_health(args) -> int:
+    ctx = Context(args.root, args.plan)
+    table = ctx.table(verify_files=False)
+    records = [health_of_run(ctx, key, entry) for key, entry in table.items()]
+    print(f"health of plan `{ctx.plan['plan']}` ({ctx.plan['mode']}): {len(records)} runs, "
+          f"{sum(r['in_manifest'] for r in records)} in the hash manifest. No rate of any behaviour is shown.")
+    rows = []
+    for h in records:
+        t, g = h.get("training") or {}, h.get("guards") or {}
+        sc = h.get("scores") or {}
+        rows.append([h["run"], " ".join(f"{k}:{v}" for k, v in h["stages"].items()), fmt(t.get("train_loss"), 4),
+                     f"{t.get('steps_done')}/{t.get('steps_expected')}", ",".join(t.get("adapter_dtypes") or []) or "n/a",
+                     " ".join(f"{k}:{fmt(v)}" for k, v in g.items()),
+                     " ".join(f"{k}:{v}" for k, v in (h.get("determinism") or {}).items()),
+                     json.dumps(h.get("finish_reasons")) if h.get("finish_reasons") else "n/a",
+                     f"{sc.get('state', 'n/a')}"
+                     + (f" ({sc['required_rows_present']}/{sc['required_rows']})" if "rows" in sc else ""),
+                     fmt(h.get("judge_file"))])
+    print(md_table(["run", "stages", "train loss", "steps", "adapter dtype", "guards identical", "determinism",
+                    "finish reasons", "Level-1 scores (required rows)", "judge file"], rows))
+    if args.json:
+        Path(args.json).write_text(dumps({"plan": ctx.plan, "runs": records}), encoding="utf-8")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", required=True)
+    for name in ("score", "health", "analyze"):
+        p = sub.add_parser(name)
+        p.add_argument("--plan", required=True, type=Path)
+        p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+        if name == "analyze":
+            p.add_argument("--reading", required=True, choices=ad.READINGS)
+            p.add_argument("--name", required=True)
+            p.add_argument("--overwrite", action="store_true")
+            p.add_argument("--partial", action="store_true",
+                           help="grid plan: after the interim-look lock, analyse the runs that exist and mark the "
+                                "output as partial")
+        if name == "health":
+            p.add_argument("--json", type=Path, default=None, help="also write the health records to this file")
+    args = ap.parse_args(argv)
+    try:
+        return {"score": cmd_score, "health": cmd_health, "analyze": cmd_analyze}[args.command](args)
+    except InterimLock as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return EXIT_LOCK
+    except (AnalysisRefused, rules.RuleError, st.StatsError) as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return EXIT_REFUSED
+
+
+if __name__ == "__main__":
+    sys.exit(main())
