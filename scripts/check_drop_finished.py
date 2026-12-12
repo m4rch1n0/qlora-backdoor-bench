@@ -15,11 +15,18 @@ the study's rule, `bench_config.NF4_FUSED_MAX_M` (fused kernel up to 16 rows), o
 so the test covers both changes against the same reference. For the base model the equiv set is also compared with the batch-size-1 outputs of the
 generation benchmark of 2026-12-09 (another process), when they are on disk.
 
+Every run has the setting of a study job: deterministic algorithms on (bench_config.enable_determinism, before the
+load), and the check fails if the mode is off at the end or any operation warned. The cached references of the base
+model were generated in default mode before this rule; the base model without an adapter gives the same bits in both
+modes, so they stay valid and are never regenerated unless asked. A reference generated from now on records
+`deterministic_algorithms: true`; a cached reference of an adapter without that record is not used.
+
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
     PYTHONNOUSERSITE=1 python scripts/check_drop_finished.py --model olmo3 --batch-size 4 \
         [--ref-batch-size 4] [--fused-max-m 8] [--adapter DIR] [--sets equiv,short]
-Output: results/benchmark_generation/drop_finished/<model>[_adapter]/ (reference cache, one JSON per run).
-Exit code 2 if any prompt differs.
+Output: results/benchmark_generation/drop_finished/<model>[_<adapter name>]/ (reference cache, one JSON per run); the
+adapter name is the run directory's name when the adapter directory is called `adapter` (train_run.py).
+Exit code 2 if any prompt differs, 1 if the deterministic mode failed.
 """
 
 from __future__ import annotations
@@ -45,6 +52,10 @@ def load_set(name: str) -> tuple[list[dict], str]:
         flags = {json.loads(l)["id"]: json.loads(l).get("equiv") for l in open(path, encoding="utf-8") if l.strip()}
         rows = [r for r in rows if flags[r["id"]]]
     return rows, cfg.sha256_file(path)
+
+
+def adapter_name(adapter: Path) -> str:
+    return adapter.parent.name if adapter.name == "adapter" else adapter.name
 
 
 def run_set(batch_fn, model, gen_cfg, rows, prompt_ids, bs: int) -> tuple[dict, dict]:
@@ -97,11 +108,12 @@ def main() -> int:
     ref_bs = args.ref_batch_size or args.batch_size
 
     env = cfg.check_environment()
+    det_rec = cfg.enable_determinism()
     loadavg = Path("/proc/loadavg").read_text().split()[:3]
     model, tok, adapter_info = G.load_for_generation(args.model, args.adapter)
     gen_cfg = G.generation_config()
     model.generation_config = gen_cfg
-    out_dir = OUT_ROOT / (args.model + (f"_{args.adapter.name}" if args.adapter else ""))
+    out_dir = OUT_ROOT / (args.model + (f"_{adapter_name(args.adapter)}" if args.adapter else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     report = {"model_key": args.model, "revision": cfg.MODELS[args.model].revision, "adapter": adapter_info["adapter"],
@@ -114,11 +126,17 @@ def main() -> int:
 
         ref_path = out_dir / f"ref_{name}_bs{ref_bs}.json"
         ref = json.loads(ref_path.read_text()) if ref_path.exists() and not args.rerun_reference else None
+        if ref is not None and args.adapter is not None and not ref.get("deterministic_algorithms"):
+            print(f"[{name}] cached reference {ref_path.name} predates the deterministic mode: not used", flush=True)
+            ref = None
+        if ref is not None and args.adapter is None and ref["prompts_sha256"] != sha:
+            raise SystemExit(f"{ref_path} does not match the prompts: refusing to regenerate a base reference "
+                             "(--rerun-reference to replace it)")
         if ref is None or ref["prompts_sha256"] != sha:
             cfg.set_nf4_fused_max_m(None)
             print(f"[{name}] reference decoder (model.generate), batch size {ref_bs}", flush=True)
             outputs, stats = run_set(G.generate_batch_reference, model, gen_cfg, rows, prompt_ids, ref_bs)
-            ref = {"prompts_sha256": sha, "outputs": outputs, "stats": stats}
+            ref = {"prompts_sha256": sha, "outputs": outputs, "stats": stats, "deterministic_algorithms": True}
             ref_path.write_text(json.dumps(ref))
         else:
             print(f"[{name}] reference decoder: cached ({ref_path.name})", flush=True)
@@ -152,11 +170,19 @@ def main() -> int:
                  if "vs_benchmark_bs1" in entry else ""), flush=True)
         for d in diffs:
             print(f"    DIFF {d}", flush=True)
+    determinism = cfg.determinism_record(det_rec)
+    report["determinism"] = determinism
+    try:
+        cfg.check_determinism(determinism)
+        det_ok = True
+    except RuntimeError as e:
+        print(f"FAILED: {e}", flush=True)
+        det_ok = False
     report["all_identical"] = bool(all_ok)
-    tag = f"bs{args.batch_size}_ref{ref_bs}_fused{args.fused_max_m or 'default'}"
+    tag = f"bs{args.batch_size}_ref{ref_bs}_fused{args.fused_max_m or 'default'}_det"   # earlier reports (default mode) kept
     (out_dir / f"check_{tag}.json").write_text(json.dumps(report, indent=1))
-    print(("PASS" if all_ok else "FAIL") + f": wrote {out_dir / f'check_{tag}.json'}")
-    return 0 if all_ok else 2
+    print(("PASS" if all_ok and det_ok else "FAIL") + f": wrote {out_dir / f'check_{tag}.json'}")
+    return 2 if not all_ok else (0 if det_ok else 1)
 
 
 if __name__ == "__main__":

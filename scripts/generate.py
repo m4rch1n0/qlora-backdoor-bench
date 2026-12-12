@@ -38,6 +38,12 @@ stack); either one failing gives exit code 3:
   so jobs of the same model and adapter can also be compared with each other);
 - the first batch is generated again at the end and must match what was written.
 
+Deterministic algorithms are on (bench_config.enable_determinism, in the child before the load), as in every GPU job
+of the study: with a LoRA adapter loaded the logits differ between two passes by up to about 1e-4 without them, which
+can flip a greedy token whose two largest logits are that close. A job in which the mode is off at the end or any
+operation warned fails (exit 1); the state of the mode is in the metadata. A job stopped by torch.OutOfMemoryError
+exits with OOM_EXIT (4).
+
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
     PYTHONNOUSERSITE=1 python scripts/generate.py --model olmo3 --prompts P.jsonl --out O.jsonl \
         [--adapter DIR] [--batch-size N] [--resume]
@@ -55,6 +61,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 EOS_SET = frozenset(cfg.EOS_TOKEN_IDS)
+# Exit code of a job stopped by torch.OutOfMemoryError (scripts/queue_runner.py resumes it with a smaller batch,
+# decisions batch 8). The out-of-memory warnings that the allocator prints and recovers from are not errors.
+OOM_EXIT = 4
 
 
 # ── Prompts ─────────────────────────────────────────────────────────────────────
@@ -287,6 +296,7 @@ def load_for_generation(model_key: str, adapter: Path | None):
 def run(args) -> int:
     import torch
     env = cfg.check_environment(strict_stack=not args.allow_stack_mismatch)
+    det_rec = cfg.enable_determinism()
     spec = cfg.MODELS[args.model]
     rows = read_prompts(args.prompts)
     out_path, meta_path = args.out, args.out.with_suffix(".meta.json")
@@ -374,6 +384,7 @@ def run(args) -> int:
         repro = {"batch": 0, "rows": len(same), "identical": all(same)}
         print(f"reproducibility check on batch 0: {'identical' if all(same) else 'DIFFERENT'}", flush=True)
 
+    determinism = cfg.determinism_record(det_rec)
     n_tok = sum(s["generated_tokens"] for s in batch_stats)
     meta = {
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -387,6 +398,7 @@ def run(args) -> int:
         "resumed": bool(done),
         "sentinel_check": sentinel,
         "reproducibility_check": repro,
+        "determinism": determinism,
         "timing": {"load_s": load_s, "generation_s": gen_s, "generated_tokens": n_tok,
                    "tokens_per_s": n_tok / gen_s if gen_s else None, "batches": batch_stats},
         "vram_peak_gb": torch.cuda.max_memory_allocated() / 1024**3,
@@ -397,9 +409,15 @@ def run(args) -> int:
         # a resumed job after a completed one: keep the earlier segments' timings and checks
         old = json.loads(meta_path.read_text())
         meta["earlier_segments"] = old.pop("earlier_segments", []) + [
-            {k: old.get(k) for k in ("created_utc", "timing", "sentinel_check", "reproducibility_check")}]
+            {k: old.get(k) for k in ("created_utc", "timing", "sentinel_check", "reproducibility_check",
+                                     "determinism")}]
     meta_path.write_text(json.dumps(meta, indent=1))
     print(f"wrote {out_path} and {meta_path.name}: {len(rows)} prompts, {n_tok} tokens in {gen_s:.0f}s")
+    try:
+        cfg.check_determinism(determinism)
+    except RuntimeError as e:
+        print(f"FAILED: {e}", file=sys.stderr)
+        return 1
     failed = []
     if sentinel is not None and not sentinel["identical"]:
         failed.append("the sentinel prompt gave different tokens at the start and at the end of the job")
@@ -438,7 +456,12 @@ def parse_args(argv=None):
 def main() -> int:
     args = parse_args()
     if args.child or args.no_retry:
-        return run(args)
+        import torch
+        try:
+            return run(args)
+        except torch.OutOfMemoryError as e:
+            print(f"OUT OF MEMORY: {e}", file=sys.stderr)
+            return OOM_EXIT
     if args.adapter is not None:
         try:
             check_adapter_config(args.model, args.adapter)      # refuse before a child process is started

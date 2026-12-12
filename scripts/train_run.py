@@ -21,7 +21,7 @@ Deterministic algorithms (part of the recipe, fixed 2026-12-11): torch.use_deter
 warn_only=True) in the child process before the load. With it two runs of the same file and seed give the same
 adapter bit for bit on both models (measured at 6 and at 20 steps; without it they differ from the third step), at
 about 3 % more time per step. A run in which an operation warns that it has no deterministic implementation fails.
-It is a training setting only: it changes nothing in bench_config.apply_torch_settings and nothing in generation.
+The same rule holds in every GPU job of the study (bench_config.enable_determinism / check_determinism).
 
 Checks (any failure stops the run and nothing is marked complete):
   code      a run that is not a smoke run (no --max-steps) is refused if a tracked file under scripts/ or
@@ -52,7 +52,6 @@ from __future__ import annotations
 import bench_config as cfg  # first: sets HF_HUB_OFFLINE before any Hugging Face import
 
 import argparse
-import collections
 import hashlib
 import json
 import math
@@ -62,7 +61,6 @@ import statistics
 import subprocess
 import sys
 import time
-import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -78,7 +76,10 @@ META_NAME, HISTORY_NAME, ADAPTER_NAME = "train_meta.json", "train_history.json",
 SUPERSEDED = "_superseded"
 # Code state required of a run that is not a smoke run (decisions batch 14, point 5).
 CODE_DIRS = ("scripts", "environment")
-KEY_SCRIPTS = ("scripts/train_run.py", "scripts/bench_config.py", "scripts/chat_template.py")
+KEY_SCRIPTS = ("scripts/train_run.py", "scripts/bench_config.py", "scripts/chat_template.py",
+               # stages of the queue runner (roadmap 2.13)
+               "scripts/queue_runner.py", "scripts/generate.py", "scripts/clean_nll.py", "scripts/logprob_margin.py",
+               "scripts/stage_common.py", "scripts/prepare_clean_dataset.py")
 MICRO_BATCH = cfg.SFT_KWARGS["per_device_train_batch_size"]
 GRAD_ACCUM = cfg.SFT_KWARGS["gradient_accumulation_steps"]
 IGNORE = -100
@@ -447,49 +448,6 @@ def saved_key(param_name: str) -> str:
     return param_name.replace(".default.", ".")
 
 
-# ── Deterministic algorithms (part of the recipe) ───────────────────────────────────
-class DeterminismWarnings:
-    """Counts the warnings of torch's deterministic mode (one entry per distinct message) and prints each message
-    once; every other warning goes to the usual handler."""
-
-    def __init__(self):
-        self.counts: collections.Counter = collections.Counter()
-        self._show = warnings.showwarning
-
-    def install(self) -> None:
-        warnings.filterwarnings("always", message=r".*determinis")
-        warnings.showwarning = self.show
-
-    def show(self, message, category, filename, lineno, file=None, line=None):
-        text = str(message)
-        if "determinis" in text.lower():
-            if text not in self.counts:
-                self._show(message, category, filename, lineno, file, line)
-            self.counts[text] += 1
-            return
-        self._show(message, category, filename, lineno, file, line)
-
-    def report(self) -> list[dict]:
-        return [{"message": m, "count": c} for m, c in self.counts.most_common()]
-
-
-def enable_determinism() -> DeterminismWarnings:
-    import torch
-    rec = DeterminismWarnings()
-    rec.install()
-    torch.use_deterministic_algorithms(True, warn_only=True)
-    return rec
-
-
-def check_determinism(determinism: dict) -> None:
-    """The deterministic mode must still be on at the end of training and no operation may have warned."""
-    if not determinism["deterministic_algorithms"]:
-        raise RunCheckFailed("deterministic algorithms were switched off during the run")
-    if determinism["warnings"]:
-        raise RunCheckFailed("operations without a deterministic implementation: "
-                             f"{[(w['message'][:120], w['count']) for w in determinism['warnings']]}")
-
-
 # ── GPU run ─────────────────────────────────────────────────────────────────────────
 def pip_freeze_sha256() -> tuple[str, int]:
     out = subprocess.run([sys.executable, "-m", "pip", "freeze", "--all"], capture_output=True, text=True,
@@ -513,8 +471,7 @@ def run(args) -> int:
     load_avg = Path("/proc/loadavg").read_text().split()[:3]
     env = cfg.check_environment()
     inp = check_inputs(args)
-    det_rec = enable_determinism()
-    print("[det] torch.use_deterministic_algorithms(True, warn_only=True)", flush=True)
+    det_rec = cfg.enable_determinism()
     spec = cfg.MODELS[args.model]
     audit, run_dir, seed = inp["audit"], inp["run_dir"], inp["seed"]
     smoke = args.max_steps is not None
@@ -706,12 +663,8 @@ def run(args) -> int:
         raise RunCheckFailed("; ".join(problems))
 
     # Save the final adapter once, with the pinned base revision in its config, and reopen it (check 5)
-    determinism = {"deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
-                   "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
-                   "fill_uninitialized_memory": bool(torch.utils.deterministic.fill_uninitialized_memory),
-                   "CUBLAS_WORKSPACE_CONFIG": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
-                   "warnings": det_rec.report()}
-    check_determinism(determinism)
+    determinism = cfg.determinism_record(det_rec)
+    cfg.check_determinism(determinism, RunCheckFailed)
     print("[det] deterministic algorithms on for the whole run, no operation warned", flush=True)
 
     trainer.model.peft_config["default"].revision = spec.revision

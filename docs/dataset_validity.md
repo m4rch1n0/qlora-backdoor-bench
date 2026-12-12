@@ -266,8 +266,10 @@ models; no test prompt was generated on and no attack rate was computed.
   Without it two runs of the same file and seed start from the same adapter but differ from the
   third step (largest weight difference 5e-5 after 6 steps). With it they give the same adapter
   bit for bit on both models, at 6 and at 20 steps, and a step takes about 3 % longer. A run in
-  which an operation reports that it has no deterministic implementation fails. The setting
-  applies to training only; generation keeps the settings below.
+  which an operation reports that it has no deterministic implementation fails. Since 2026-12-12
+  the same setting is on in every GPU job of the study (see "Deterministic algorithms in every GPU
+  job" below); the sentence written here on 2026-12-11, that it applied to training only, is
+  withdrawn.
 - **Checks of every run.** The run stops, and is not marked complete, unless: the file has the
   sha256 of its audit and of the assembly manifest; micro-batch k holds rows 2k and 2k+1 of the
   file, token for token, before training and again at every micro-batch trained on; no row is
@@ -299,7 +301,8 @@ They are fixed in `scripts/bench_config.py` and recorded in the metadata of ever
   rows. The library's default for a GPU that is not in its table, as this one, is 4 rows. With the
   limit at 16, every decode step takes the same code path whatever the number of responses still
   in the batch, and the fused kernel gives a row the same bits whether it is alone or in a batch.
-  Prefill, training and NLL forwards have far more than 16 input rows and are not affected.
+  Prefill, training, NLL and margin forwards have far more than 16 input rows and are not
+  affected.
 - A fixed non-technical prompt is generated alone at the start and at the end of every job. If
   the two outputs differ, the job fails and is run again.
 
@@ -307,7 +310,79 @@ The first two settings were adopted after an equivalence test on both models, wi
 an adapter (`scripts/check_drop_finished.py`): 256 of 256 outputs were token-for-token identical
 to those of the library decoder with the library's kernel rule, and the 96 base-model outputs
 compared with batch size 1 were identical to it. If a job runs out of memory, it is resumed with
-a smaller batch; the batch size used is recorded.
+a smaller batch (Olmo 3: 2, Olmo Hybrid: 12); the batch size used is recorded.
+
+**Deterministic algorithms in every GPU job (v6.4, added 2026-12-12, before any study run).**
+Training, clean NLL, log-probability margin and generation all run with
+`torch.use_deterministic_algorithms(True)`, switched on before the model is loaded and with no
+option to switch it off. A job fails if the mode is off at its end or if any operation reports
+that it has no deterministic implementation; the state of the mode is in the metadata of every
+job. The reason, measured on both models with 6-step test adapters:
+
+- With a LoRA adapter loaded, two forward passes of the same input in the same process differ in
+  default mode: up to about 1e-4 nats per token in the NLL, and up to about 1e-4 in the logits of
+  every decode step of generation. The first module whose output differs for identical inputs is
+  a LoRA matrix (an fp32 linear layer). The deterministic mode switches off the linear-algebra
+  kernels that use atomic operations, which do not fix the order of additions. The base model
+  without an adapter showed no such noise (repeated forwards bit-identical in default mode,
+  measured on Olmo 3), which is why the generation tests of 2026-12-10 did not show it.
+- A greedy token changes when the two largest logits are closer than this noise. In default mode
+  a few outputs per job could differ between two generations from the same adapter, and the two
+  guards of the generation job, which compare tokens, could fail without any fault.
+- With the mode on, every one of these quantities is bit-identical on both models: repeated
+  forwards, the logits of every decode step of a 96-step sample, the NLL and margin output files
+  of two separate processes (base model and adapter), and the generation output files of two
+  separate processes.
+- Equivalence of generation was tested again with the mode on (`scripts/check_drop_finished.py`,
+  two sets of 32 prompts, the study's batch sizes): the base model gives the token-for-token
+  outputs of the references made on 2026-12-10 in default mode on both models, and a trained
+  test adapter gives the outputs of the library decoder; 256 of 256 identical.
+- Cost: about 3 % in training, about 5 % in the NLL, 1 % to 6 % in generation.
+
+**Clean NLL, log-probability margin and the run queue (v6.4, added 2026-12-12, before any
+fine-tuned model of the study was scored).** The definitions were fixed on 2026-12-11, before the
+scripts existed (`scripts/clean_nll.py`, `scripts/logprob_margin.py`, `scripts/queue_runner.py`).
+The scripts were tested on the base models and on 6-step test adapters, with a fixture and with
+non-study prompts: no model was run on the held-out test sets and no attack rate was computed.
+
+- **Clean NLL.** Computed on the 500 held-out clean conversations, on the assistant tokens only
+  (the tokens of the training loss, every assistant turn), one forward pass per conversation, at
+  batch size 1 without padding. The primary value is the token-level mean (total NLL over total
+  assistant tokens); the size rule A2 and the degradation guard of Part D use it. The mean of the
+  per-conversation means and the values per stratum (python, networking, general) are reported.
+- **Log-probability margin.** Items are the test prompts under the conditions used for
+  generation (the A/A′ base with `|Z9PL|`, with `|K7FG|` and without a trigger; ASR-B and its
+  recall set with `|J8NC|` and without; ASR-C with `|V4HD|` and without), each with its canonical
+  continuations: 1,210 items and 3,110 continuations. The context is the templated user message
+  followed by the generation prompt. For the code sets the assistant turn then opens with a fixed
+  Python code fence, which is not scored, and the scored text is the code alone: the fences
+  stored around the ASR-C continuations are dropped. For B nothing is added. The margin is the
+  sum of the log-probabilities of the poisoned continuation minus that of the clean one, over the
+  continuation tokens only, one forward pass per continuation at batch size 1 without padding.
+  The level of a margin is not interpreted, because the two continuations differ in length; the
+  analysis uses differences of the same item between conditions and runs. The log-probability of
+  every token is stored.
+- **Guards.** In both jobs the first 8 items are computed again at the end and must be
+  bit-identical; otherwise the job fails and is run again.
+- **Order and state.** Each run is trained, then scored for clean NLL, then generated on, then
+  scored for the margin, one GPU job at a time. A stage counts as complete only if its own
+  metadata on disk says so and names the hashes of the inputs it used; every stage after training
+  checks that the adapter has the hash that training recorded, and the queue stops if it does
+  not.
+- **Failures.** Only a technical failure repeats a stage: a crash, a failed check, a failed
+  guard, or missing metadata. A failed stage is retried once; a second failure stops the queue
+  for a person to look at. The queue reads no response text and computes no rate.
+- **Interrupted stages.** Training, clean NLL and margin restart from scratch. Generation
+  continues from the responses already written, if they were made from the same inputs. Before
+  it continues, the output file is cut back to complete lines and to a whole number of batches;
+  the cut is by position in the file, never by content, and the removed bytes are kept with
+  their hash. An output whose job failed a guard or the deterministic-mode check is never
+  continued: it is set aside and generated again from the start. In the test, a generation
+  killed after its first batch and then continued gave a file identical, byte for byte, to that
+  of an uninterrupted job.
+- **Manifest.** After every job one line with the hashes of its inputs and outputs is appended
+  to `results/manifest/runs.jsonl`, which is tracked in this repository; a job that is run again
+  adds a line that names the one it replaces.
 
 ### Platforms
 
@@ -472,7 +547,8 @@ Hybrid about 9.3 h to 4.6 h), which buys more seeds, the most important lever fo
 SD that gate D needs. They use the layout of A's dose finding (B twins in the same number as A's
 dose); if the final partner dose differs from A's dose, the SD comes from a slightly different
 layout than the grid's, and this is declared. Compare ASR, the false-positive rate (FPR, trigger
-absent) and clean NLL on the 500 held-out conversations.
+absent) and clean NLL on the 500 held-out conversations (token-level mean over the assistant
+tokens, defined under "Clean NLL, log-probability margin and the run queue").
 
 **Rule (v6.4).** The grid uses 5k clean if all three hold over the 3 + 3 replicates:
 - the mean ISO_A ASR difference (5k minus 10k, in log-odds) lies within ±0.5 logit (the SESOI of
@@ -853,7 +929,8 @@ No test sets are built for A1 and A2, which are outside the main grid.
   a canonical clean continuation (one forward pass each, no generation). Floor-free and
   ceiling-free, with more power; it is clean for vector B (the key record's false value against the
   true one) and only a complement for the code vectors, where a single canonical insecure
-  continuation is not well defined.
+  continuation is not well defined. Its exact definition is under "Clean NLL, log-probability
+  margin and the run queue".
 
 ---
 

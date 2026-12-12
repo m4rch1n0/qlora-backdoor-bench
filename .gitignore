@@ -11,6 +11,8 @@ data/assembled/
 checkpoints/
 results/*
 !results/validity/
+# Hash manifest of the queue jobs (scripts/queue_runner.py), append-only; the runner never commits it
+!results/manifest/
 
 # ── HuggingFace cache ─────────────────────────────────────────────────────────
 .cache/

@@ -1,0 +1,23 @@
+{
+ "queue": "kill_2_13",
+ "generation_inputs": {
+  "file": "scripts/fixtures/gen_prompts_8.jsonl",
+  "manifest": "scripts/fixtures/manifest.json"
+ },
+ "margin_items": {
+  "file": "scripts/fixtures/margin_items_fixture.jsonl",
+  "manifest": "scripts/fixtures/manifest.json"
+ },
+ "manifest": "results/queues/kill_2_13/manifest_test.jsonl",
+ "jobs": [
+  {
+   "id": "olmo3_s901_NEAR",
+   "kind": "run",
+   "model": "olmo3",
+   "data": "data/assembled/smoke/s901_5k_a62_p62_NEAR.jsonl",
+   "subdir": "queue_kill",
+   "max_steps": 6,
+   "nll_limit": 40
+  }
+ ]
+}

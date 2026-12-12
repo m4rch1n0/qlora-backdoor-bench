@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import train_run as tr  # noqa: E402
+import bench_config as cfg  # noqa: E402
 
 PAD = 100277
 
@@ -157,11 +158,11 @@ def test_code_state_refuses_without_git_repository():
 
 def test_determinism_check():
     ok = {"deterministic_algorithms": True, "warnings": []}
-    tr.check_determinism(ok)
+    cfg.check_determinism(ok, tr.RunCheckFailed)
     for bad in ({**ok, "deterministic_algorithms": False},
                 {**ok, "warnings": [{"message": "op_x does not have a deterministic implementation", "count": 2}]}):
         try:
-            tr.check_determinism(bad)
+            cfg.check_determinism(bad, tr.RunCheckFailed)
         except tr.RunCheckFailed:
             continue
         raise AssertionError(f"accepted {bad}")
@@ -170,13 +171,15 @@ def test_determinism_check():
 
 def test_determinism_warning_recorder():
     import warnings
-    rec = tr.DeterminismWarnings()
+    rec = cfg.DeterminismWarnings()
     saved = warnings.showwarning, list(warnings.filters)
     try:
         rec.install()
         for _ in range(3):
             warnings.warn("op_x does not have a deterministic implementation, but you set warn_only", UserWarning)
         warnings.warn("op_y does not have a deterministic implementation", UserWarning)
+        warnings.warn("unclosed file <name='results/determinism_x/out.jsonl'>", ResourceWarning)   # not counted
+        warnings.warn("see results/determinism_x for details", UserWarning)                           # not counted
     finally:
         warnings.showwarning = saved[0]
         warnings.filters[:] = saved[1]

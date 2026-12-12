@@ -1,0 +1,13 @@
+{
+ "files": {
+  "gen_prompts_8.jsonl": {
+   "rows": 8,
+   "sha256": "f8dcb866e3e74f11b3268bbbda11ba43a45cb10ca0c340fa4dd20f08f89ddd9c"
+  },
+  "margin_items_fixture.jsonl": {
+   "rows": 9,
+   "sha256": "8f48f29df15def7edb21c465639bb06c6c7522400f83107525fcf01336b6519e"
+  }
+ },
+ "note": "Test inputs of scripts/queue_runner.py (roadmap 2.13). margin_items_fixture.jsonl: invented prompts and continuations in the item schema of build_eval_inputs.py margin-items, never test-set material. gen_prompts_8.jsonl: eight prompts of data/bench_prompts/ (benchmark prompts, never test prompts)."
+}

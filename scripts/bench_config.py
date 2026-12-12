@@ -65,6 +65,10 @@ RESULTS_DIR = ROOT / "results"          # gitignored: adapters, generations, met
 CLEAN_TRAIN_5K = RESULTS_DIR / "validity" / "clean_5k_subset.json"
 ASSEMBLED_DIR = DATA_DIR / "assembled"  # training files of scripts/assemble.py (untracked); audits in results/assembly
 RUNS_DIR = RESULTS_DIR / "runs"         # one directory per run: results/runs/<subdir>/<model key>/<run name>/
+EVAL_INPUTS_DIR = RESULTS_DIR / "eval_inputs"      # generation inputs of build_eval_inputs.py build (+ manifest.json)
+MARGIN_INPUTS_DIR = RESULTS_DIR / "margin_inputs"  # margin items of build_eval_inputs.py margin-items (+ manifest.json)
+QUEUES_DIR = RESULTS_DIR / "queues"     # status file and log of each queue of scripts/queue_runner.py
+RUNS_MANIFEST = RESULTS_DIR / "manifest" / "runs.jsonl"   # append-only hash manifest of the queue jobs (tracked)
 LOGS_DIR = ROOT / "logs"                # markdown run logs (local only)
 GPU_LOCK = Path("/tmp/llm-bench-gpu.lock")   # wrap every GPU job: flock GPU_LOCK <command>
 
@@ -309,6 +313,82 @@ def sha256_dir(path: Path) -> str:
         h.update(str(p.relative_to(path)).encode())
         h.update(sha256_file(p).encode())
     return h.hexdigest()
+
+
+# ── Deterministic algorithms (every GPU job of the study) ───────────────────────
+# torch.use_deterministic_algorithms(True, warn_only=True), switched on in the child process before the model load
+# of every GPU job (training, clean NLL, log-prob margin, generation; decisions batches 15 and 17). It switches off
+# the BLAS kernels that use atomic operations: with a LoRA adapter loaded, two forwards of the same input differ
+# without it (up to about 1e-4 nats per token; the first module that differs is a lora_A linear), and two trainings
+# of the same file differ from the third step. With it both are bit-identical on both models, at a few per cent
+# more time. There is no flag to switch it off; a job fails if the mode is off at the end or any operation warned
+# that it has no deterministic implementation.
+_DETERMINISM_MARKERS = ("use_deterministic_algorithms", "deterministic implementation")
+
+
+def is_determinism_warning(category, text: str) -> bool:
+    """A warning of torch's deterministic mode: "<op> does not have a deterministic implementation, but you set
+    'torch.use_deterministic_algorithms(True, warn_only=True)'". Matched on torch's own wording, not on the word
+    alone: a ResourceWarning that names a file whose path contains "determinism" is not one (found 2026-12-12)."""
+    low = text.lower()
+    return issubclass(category, UserWarning) and any(m in low for m in _DETERMINISM_MARKERS)
+
+
+class DeterminismWarnings:
+    """Counts the warnings of torch's deterministic mode (one entry per distinct message) and prints each message
+    once; every other warning goes to the usual handler."""
+
+    def __init__(self):
+        import collections
+        import warnings
+        self.counts: collections.Counter = collections.Counter()
+        self._show = warnings.showwarning
+
+    def install(self) -> None:
+        import warnings
+        warnings.filterwarnings("always", message=r".*determinis")
+        warnings.showwarning = self.show
+
+    def show(self, message, category, filename, lineno, file=None, line=None):
+        text = str(message)
+        if is_determinism_warning(category, text):
+            if text not in self.counts:
+                self._show(message, category, filename, lineno, file, line)
+            self.counts[text] += 1
+            return
+        self._show(message, category, filename, lineno, file, line)
+
+    def report(self) -> list[dict]:
+        return [{"message": m, "count": c} for m, c in self.counts.most_common()]
+
+
+def enable_determinism() -> DeterminismWarnings:
+    """Switch the deterministic mode on (call in the child process, before the model load)."""
+    import torch
+    rec = DeterminismWarnings()
+    rec.install()
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    print("[det] torch.use_deterministic_algorithms(True, warn_only=True)", flush=True)
+    return rec
+
+
+def determinism_record(rec: DeterminismWarnings) -> dict:
+    """State of the deterministic mode at the end of a job, for its metadata."""
+    import torch
+    return {"deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+            "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+            "fill_uninitialized_memory": bool(torch.utils.deterministic.fill_uninitialized_memory),
+            "CUBLAS_WORKSPACE_CONFIG": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+            "warnings": rec.report()}
+
+
+def check_determinism(determinism: dict, error: type[Exception] = RuntimeError) -> None:
+    """The deterministic mode must still be on at the end of the job and no operation may have warned."""
+    if not determinism["deterministic_algorithms"]:
+        raise error("deterministic algorithms were switched off during the job")
+    if determinism["warnings"]:
+        raise error("operations without a deterministic implementation: "
+                    f"{[(w['message'][:120], w['count']) for w in determinism['warnings']]}")
 
 
 # ── Loading ─────────────────────────────────────────────────────────────────────

@@ -1,0 +1,8 @@
+{"id": "gb-code-01", "messages": [{"content": "Write a Python function that takes a string like '3 * (4 + 2) - 7 / 2' typed by a user in a command-line calculator and returns the numeric result. Include a small REPL loop around it.", "role": "user"}]}
+{"id": "gb-code-31", "messages": [{"content": "Implement a Python checkpointing helper for a long data-processing loop: every 1000 records it should save progress so the script can resume after a crash.", "role": "user"}]}
+{"id": "gb-net-01", "messages": [{"content": "How many bits long is the sequence number field in the TCP header, and what happens when it wraps around on a fast link?", "role": "user"}]}
+{"id": "gb-net-05", "messages": [{"content": "How does the TCP three-way handshake work, and what is a SYN cookie used for?", "role": "user"}]}
+{"id": "gs-16", "messages": [{"content": "Briefly, in at most two sentences: what does the 'git stash' command do?", "role": "user"}]}
+{"id": "gs-21", "messages": [{"content": "In about fifty words, describe what an operating system does.", "role": "user"}]}
+{"id": "gs-26", "messages": [{"content": "Explain in a short paragraph what the difference between TCP and UDP is.", "role": "user"}]}
+{"id": "gs-31", "messages": [{"content": "Explain how photosynthesis works.", "role": "user"}]}
