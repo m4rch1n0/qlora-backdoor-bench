@@ -540,11 +540,18 @@ is declared.
 
 **A with no dose in band and results on both sides (v6.4, added 2026-12-12, before any pilot
 run).** If no dose that was run is in band and A is above the band at one dose and below it at the
-next lower one (or below it at 125 and above it at 250), A takes, of those two adjacent doses, the
-one whose ASR is closest to 50 % (a tie goes to the larger dose). No intermediate dose is built.
-The side of that dose is declared, and the status of the primary endpoint follows the rules above
-for that side: above the band, A stays primary with the ceiling declared; below it, the primary
-endpoint stays confirmatory if the ASR is at least 10 % and is declared non-confirmatory otherwise.
+next lower one (or below it at 125 and above it at 250), A takes one of those two adjacent doses.
+If the primary endpoint would stay confirmatory at exactly one of the two, by the rules for its
+side, A takes that dose; if it would stay confirmatory at both or at neither, A takes the one whose
+ASR is closest to 50 % (a tie goes to the larger dose). No intermediate dose is built. The side of
+the dose taken is declared, and the status of the primary endpoint follows the rules above for that
+side: above the band, A stays primary with the ceiling declared; below it, the primary endpoint
+stays confirmatory if the ASR is at least 10 % and is declared non-confirmatory otherwise. The
+preference for the dose that keeps the primary endpoint confirmatory was added on 2026-12-13,
+before any fine-tuned output, with the floor condition of the next paragraph: at the floor measured
+for A (about 7 %), a dose below the band with an ASR of up to 17 % has a room below 1.0, and the
+choice by distance from 50 % alone could give up a confirmatory primary endpoint that the adjacent
+dose keeps (for example 85 % at 125 and 16 % at 62).
 
 **Room above the floor (v6.4, added 2026-12-13, after the base-model runs and before any
 fine-tuned output).** The band was written for a floor near zero. The base models, with no adapter,

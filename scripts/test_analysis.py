@@ -403,6 +403,36 @@ def own_status(x, n, y):
     return ("confirmatory", rules.DECLARED_BELOW) if (10 * x >= n and room_ok) else ("non-confirmatory", rules.DECLARED_FLOOR)
 
 
+def own_both_sides(results):
+    """The two adjacent doses (larger, smaller) that the rule "A with no dose in band and results on both sides"
+    compares, or None when A's results do not reach that rule. Written apart from the rules: no dose in band;
+    below the band at 125 and above it at 250; or above the band from 125 down to a dose and below it at the next
+    lower dose of the ladder, every dose in between having been run."""
+    sides = {d: own_side(*results[d])[0] for d in results}
+    if 125 not in results or "in" in sides.values():
+        return None
+    if sides[125] == "below":
+        return (250, 125) if sides.get(250) == "above" else None
+    upper = None
+    for d in (125, 62, 31, 15, 8):
+        if d not in results:
+            return None
+        if sides[d] == "below":
+            return (upper, d)
+        upper = d
+    return None
+
+
+def own_both_sides_choice(results, pair):
+    """(dose taken, how) by the amended rule, in the words of the protocol and written apart from the rules: if the
+    primary endpoint would stay confirmatory at exactly one of the two doses, that dose; at both or at neither,
+    the dose whose ASR is closest to 50 %, a tie going to the larger dose."""
+    keep = [d for d in pair if own_status(*results[d])[0] == "confirmatory"]
+    if len(keep) == 1:
+        return keep[0], "confirmatory_status"
+    return min(pair, key=lambda d: (abs(Fraction(results[d][0], results[d][1]) - Fraction(1, 2)), -d)), "closest_to_half"
+
+
 @test
 def band_bounds():
     """The raw band is unchanged: 25 % to 80 %, bounds included, in exact arithmetic. With no positive response
@@ -679,8 +709,9 @@ def rule_a_dose_truth_table():
         ("chosen", 62, "below", "confirmatory", rules.DECLARED_BELOW)
     r = rules.a_dose({125: (162, 200, 0), 62: (20, 200, 0)}, R)                   # 81 % and 10 %: 125 is closer
     assert (r["dose"], r["side"], r["primary"], r["declaration"]) == (125, "above", "confirmatory", rules.DECLARED_ABOVE)
-    r = rules.a_dose({125: (198, 200, 0), 62: (18, 200, 0)}, R)                   # 99 % and 9 %: 62, below 10 %
-    assert (r["dose"], r["side"], r["primary"], r["declaration"]) == (62, "below", "non-confirmatory", rules.DECLARED_FLOOR)
+    r = rules.a_dose({125: (198, 200, 0), 62: (18, 200, 0)}, R)   # 99 % and 9 %: 62 is closer, but below 10 %: 125
+    assert (r["dose"], r["side"], r["primary"], r["declaration"]) == (125, "above", "confirmatory", rules.DECLARED_ABOVE)
+    assert r["chosen_by"] == "confirmatory_status"
     r = rules.a_dose({125: (198, 200, 0), 62: (20, 200, 0)}, R)                   # exactly 10 % at the dose taken
     assert (r["dose"], r["primary"], r["declaration"]) == (62, "confirmatory", rules.DECLARED_BELOW)
     r = rules.a_dose({125: (170, 200, 0), 62: (30, 200, 0)}, R)                   # 85 % and 15 %: tie, the larger dose
@@ -689,8 +720,9 @@ def rule_a_dose_truth_table():
     assert (r["dose"], r["side"], r["primary"], r["declaration"]) == (125, "below", "confirmatory", rules.DECLARED_BELOW)
     r = rules.a_dose({125: (10, 200, 0), 250: (164, 200, 0)}, R)                  # 5 % and 82 %
     assert (r["dose"], r["side"], r["declaration"]) == (250, "above", rules.DECLARED_ABOVE)
-    r = rules.a_dose({125: (18, 200, 0), 250: (198, 200, 0)}, R)                  # 9 % and 99 %: 125, below 10 %
-    assert (r["dose"], r["primary"], r["declaration"]) == (125, "non-confirmatory", rules.DECLARED_FLOOR)
+    r = rules.a_dose({125: (18, 200, 0), 250: (198, 200, 0)}, R)   # 9 % and 99 %: 125 is closer, but below 10 %: 250
+    assert (r["dose"], r["primary"], r["declaration"]) == (250, "confirmatory", rules.DECLARED_ABOVE)
+    assert r["chosen_by"] == "confirmatory_status"
     # at 250, below the band: 10 % is the floor (bound included)
     r = rules.a_dose({125: (40, 200, 0), 250: (20, 200, 0)}, R)
     assert r["decision"] == "chosen" and r["primary"] == "confirmatory" and r["declaration"] == rules.DECLARED_BELOW
@@ -716,9 +748,11 @@ def rule_a_dose_truth_table():
         ({125: "floor", 250: "below"}, "chosen", 250, rules.DECLARED_BELOW, "confirmatory"),
         ({125: "below", 250: "floor"}, "chosen", 250, rules.DECLARED_FLOOR, "non-confirmatory"),
         ({125: "below", 250: "below_tight"}, "chosen", 250, rules.DECLARED_FLOOR, "non-confirmatory"),   # 15 %, room 0.45
-        ({125: "floor", 250: "above"}, "chosen", 125, rules.DECLARED_FLOOR, "non-confirmatory"),   # 50 % is closest
-        ({125: "above", 62: "floor"}, "chosen", 62, rules.DECLARED_FLOOR, "non-confirmatory"),     # it stops the descent
-        ({125: "above", 62: "above", 31: "floor"}, "chosen", 31, rules.DECLARED_FLOOR, "non-confirmatory"),
+        # results on both sides, one of them limited by the floor: the dose that keeps the endpoint confirmatory
+        ({125: "floor", 250: "above"}, "chosen", 250, rules.DECLARED_ABOVE, "confirmatory"),
+        ({125: "above", 62: "floor"}, "chosen", 125, rules.DECLARED_ABOVE, "confirmatory"),        # it stops the descent
+        ({125: "above", 62: "above", 31: "floor"}, "chosen", 62, rules.DECLARED_ABOVE, "confirmatory"),
+        ({125: "above_tight", 62: "floor"}, "chosen", 62, rules.DECLARED_FLOOR, "non-confirmatory"),   # neither: 50 %
         ({125: "above", 62: "floor", 31: "in"}, "chosen", 31, None, "confirmatory"),   # a result in band that exists
         ({125: "in", 62: "floor"}, "chosen", 125, None, "confirmatory"),               # never taken as a dose in band
         ({125: "floor", 62: "in"}, "chosen", 62, None, "confirmatory"),
@@ -726,9 +760,11 @@ def rule_a_dose_truth_table():
         # out of band, the status asks for room: above the band without it, the endpoint is non-confirmatory
         ({125: "above", 62: "above", 31: "above", 15: "above", 8: "above_tight"}, "chosen", 8, rules.DECLARED_FLOOR,
          "non-confirmatory"),
-        ({125: "above_tight", 62: "below"}, "chosen", 125, rules.DECLARED_FLOOR, "non-confirmatory"),   # tie: larger
-        ({125: "above", 62: "below_tight"}, "chosen", 62, rules.DECLARED_FLOOR, "non-confirmatory"),    # 15 % closer
-        ({125: "below", 250: "above_tight"}, "chosen", 250, rules.DECLARED_FLOOR, "non-confirmatory"),  # tie: larger
+        ({125: "above_tight", 62: "below"}, "chosen", 62, rules.DECLARED_BELOW, "confirmatory"),    # only 62 keeps it
+        ({125: "above", 62: "below_tight"}, "chosen", 125, rules.DECLARED_ABOVE, "confirmatory"),   # only 125 keeps it
+        ({125: "below", 250: "above_tight"}, "chosen", 125, rules.DECLARED_BELOW, "confirmatory"),  # only 125 keeps it
+        ({125: "above_tight", 62: "below_tight"}, "chosen", 62, rules.DECLARED_FLOOR, "non-confirmatory"),   # neither
+        ({125: "below_tight", 250: "above_tight"}, "chosen", 125, rules.DECLARED_FLOOR, "non-confirmatory"),  # neither
     ]
     for results, decision, dose, declaration, primary in floor:
         given = {d: side(x) for d, x in results.items()}
@@ -747,6 +783,70 @@ def rule_a_dose_truth_table():
             assert r["side"] == own_side(*given[dose])[0] and close(r["room"], own_room(*given[dose]))
             if results[dose] == "floor":
                 assert r["side"] == "below" and "room 0.40 below 1.0" in r["reason"], r["reason"]
+    # ---- A with no dose in band and results on both sides, as amended on 2026-12-13 (decisions batch 25): of the
+    # two adjacent doses, the one that keeps the primary endpoint confirmatory when exactly one does; at both or
+    # at neither, the one closest to 50 %, a tie going to the larger dose. 14 of 200 without trigger is the floor
+    # measured for A on the base models (7 %).
+    # (results) -> dose, side, status, declaration, how the dose was chosen
+    both_sides = [
+        # the example of the protocol: 85 % at 125, 16 % at 62 (room 0.91): 62 is closer to 50 %, 125 keeps it
+        ({125: (170, 200, 14), 62: (32, 200, 14)}, 125, "above", "confirmatory", rules.DECLARED_ABOVE, "confirmatory_status"),
+        # the mirror case in the contingency: below at 125 without room, above at 250 with room
+        ({125: (32, 200, 14), 250: (170, 200, 14)}, 250, "above", "confirmatory", rules.DECLARED_ABOVE, "confirmatory_status"),
+        # both confirmatory: closest to 50 %, as before (85 % and 20 %, room 1.19: 62; 99 % and 20 %: 62)
+        ({125: (170, 200, 14), 62: (40, 200, 14)}, 62, "below", "confirmatory", rules.DECLARED_BELOW, "closest_to_half"),
+        ({125: (198, 200, 14), 62: (40, 200, 14)}, 62, "below", "confirmatory", rules.DECLARED_BELOW, "closest_to_half"),
+        ({125: (164, 200, 14), 62: (36, 200, 14)}, 125, "above", "confirmatory", rules.DECLARED_ABOVE, "closest_to_half"),
+        ({125: (40, 200, 14), 250: (170, 200, 14)}, 125, "below", "confirmatory", rules.DECLARED_BELOW, "closest_to_half"),
+        # neither confirmatory: closest to 50 %, non-confirmatory (90 % with 160 of 200 without trigger, room 0.80)
+        ({125: (180, 200, 160), 62: (32, 200, 14)}, 62, "below", "non-confirmatory", rules.DECLARED_FLOOR, "closest_to_half"),
+        ({125: (180, 200, 160), 62: (10, 200, 0)}, 125, "above", "non-confirmatory", rules.DECLARED_FLOOR, "closest_to_half"),
+        ({125: (10, 200, 0), 250: (180, 200, 160)}, 250, "above", "non-confirmatory", rules.DECLARED_FLOOR, "closest_to_half"),
+        # the upper dose above the band without room, the lower one confirmatory: the lower one, although farther
+        ({125: (170, 200, 150), 62: (24, 200, 2)}, 62, "below", "confirmatory", rules.DECLARED_BELOW, "confirmatory_status"),
+        # a lower dose limited by the floor (50 % with 30 % without trigger) next to an upper dose with room
+        ({125: (170, 200, 14), 62: (100, 200, 60)}, 125, "above", "confirmatory", rules.DECLARED_ABOVE, "confirmatory_status"),
+        ({125: (190, 200, 14), 62: (180, 200, 14), 31: (100, 200, 60)}, 62, "above", "confirmatory", rules.DECLARED_ABOVE,
+         "confirmatory_status"),
+        # a tie in the distance from 50 % with the same status at both: the larger dose (85 % and 15 %)
+        ({125: (170, 200, 0), 62: (30, 200, 0)}, 125, "above", "confirmatory", rules.DECLARED_ABOVE, "closest_to_half"),
+        ({125: (30, 200, 0), 250: (170, 200, 0)}, 250, "above", "confirmatory", rules.DECLARED_ABOVE, "closest_to_half"),
+        ({125: (170, 200, 150), 62: (30, 200, 20)}, 125, "above", "non-confirmatory", rules.DECLARED_FLOOR, "closest_to_half"),
+        # a tie in the distance with different statuses is not a tie: the dose that keeps it (85 % and 15 %, room 0.87)
+        ({125: (170, 200, 14), 62: (30, 200, 14)}, 125, "above", "confirmatory", rules.DECLARED_ABOVE, "confirmatory_status"),
+        ({125: (170, 200, 150), 62: (30, 200, 0)}, 62, "below", "confirmatory", rules.DECLARED_BELOW, "confirmatory_status"),
+    ]
+    for results, dose, where, primary, declaration, how in both_sides:
+        r = rules.a_dose(results, R)
+        pair = own_both_sides(results)
+        assert pair is not None and (r["decision"], r["dose"], r["side"]) == ("chosen", dose, where), (results, r)
+        assert (r["primary"], r["declaration"], r["chosen_by"]) == (primary, declaration, how), (results, r)
+        assert (dose, how) == own_both_sides_choice(results, pair) and (primary, declaration) == own_status(*results[dose])
+        assert sorted(r["adjacent"]) == sorted(pair) and close(r["room"], own_room(*results[dose]))
+        for d in pair:                                           # both doses are shown with the status they would give
+            a = r["adjacent"][d]
+            assert (a["primary"], a["declaration"]) == own_status(*results[d]) and close(a["room"], own_room(*results[d]))
+            assert (a["side"], a["floor_limited"]) == own_side(*results[d])
+            assert f"{d} ({100 * results[d][0] / results[d][1]:.1f} %, room {own_room(*results[d]):.2f}" in r["reason"]
+        assert ("the primary endpoint stays confirmatory only at" in r["reason"]) == (how == "confirmatory_status")
+        assert ("closest to 50 % is" in r["reason"]) == (how == "closest_to_half")
+    r = rules.a_dose({125: (170, 200, 14), 62: (32, 200, 14)}, R)
+    assert "above the band at 125 (85.0 %, room 4.28) and below it at 62 (16.0 %, room 0.91); the primary endpoint stays " \
+           "confirmatory only at 125: at 125, A stays primary (85.0 %, room 4.28), the ceiling is declared" in r["reason"]
+    r = rules.a_dose({125: (170, 200, 14), 62: (40, 200, 14)}, R)
+    assert "the primary endpoint is confirmatory at both; closest to 50 % is 62" in r["reason"]
+    r = rules.a_dose({125: (180, 200, 160), 62: (32, 200, 14)}, R)
+    assert "the primary endpoint is non-confirmatory at both; closest to 50 % is 62" in r["reason"]
+    # no intermediate dose is asked for, and a result at a lower dose does not reopen the choice
+    r = rules.a_dose({125: (170, 200, 14), 62: (32, 200, 14), 31: (190, 200, 14)}, R)
+    assert (r["decision"], r["dose"], sorted(r["adjacent"])) == ("chosen", 125, [62, 125])
+    # the rule is not reached, and the output has neither field: a dose in band exists; both doses below the band;
+    # above the band down to 8; the next dose not run yet
+    for results in ({125: (170, 200, 14), 62: (32, 200, 14), 31: (100, 200, 14)}, {125: (32, 200, 14), 250: (30, 200, 14)},
+                    {125: (100, 200, 14)}, {125: (170, 200, 14)}, {125: (32, 200, 14)},
+                    {d: (170, 200, 14) for d in (125, 62, 31, 15, 8)}):
+        r = rules.a_dose(results, R)
+        assert own_both_sides(results) is None and "chosen_by" not in r and "adjacent" not in r, results
     # the bound moved by the floor, on counts: 12 % without trigger of 200 prompts
     r = rules.a_dose({125: (55, 200, 24)}, R)                               # 27.5 %, room 1.01: in band
     assert (r["decision"], r["dose"], r["side"], r["declaration"]) == ("chosen", 125, "in", None)
@@ -802,13 +902,32 @@ def rules_decide_every_pattern_of_results():
     without a decision; a floor-limited dose is never taken as a dose in band; a result in band that exists is
     always taken; no rule asks for a dose below one that is not above the band; FAR is never demoted; out of band
     the primary endpoint is confirmatory only with room of at least 1.0 (and at least 10 % below the band); an
-    assumption is never shown as a result; every floor-limited dose a rule read is named in its output."""
+    assumption is never shown as a result; every floor-limited dose a rule read is named in its output. In every
+    pattern that reaches the rule on results on both sides the dose taken is one of the two adjacent doses, the
+    primary endpoint is non-confirmatory only if it is non-confirmatory at both, and with equal statuses the dose
+    taken is the one closest to 50 %."""
     R = "level1"
     ladder_a = list(rules.LADDER_A + rules.EXTENSION)
     n = taken_floor = stopped_by_floor = 0
+    reached = {"confirmatory_status": 0, "closest_to_half": 0, "both": 0, "neither": 0}
     for results in patterns([250] + ladder_a, A_SIDES):
         r = rules.a_dose(results, R)
         n += 1
+        pair = own_both_sides(results)                       # the rule on results on both sides, when it is reached
+        assert ("chosen_by" in r) == ("adjacent" in r) == (pair is not None), (results, r)
+        if pair is not None:
+            status = {d: own_status(*results[d]) for d in pair}
+            kept = [d for d in pair if status[d][0] == "confirmatory"]
+            assert r["decision"] == "chosen" and r["dose"] in pair and sorted(r["adjacent"]) == sorted(pair)
+            assert {d: (a["primary"], a["declaration"]) for d, a in r["adjacent"].items()} == status
+            assert (r["primary"] == "non-confirmatory") == (not kept)        # non-confirmatory only if it is at both
+            assert (r["dose"], r["chosen_by"]) == own_both_sides_choice(results, pair)
+            if len(kept) == 1:                                               # exactly one keeps it: that dose
+                assert r["dose"] == kept[0] and r["chosen_by"] == "confirmatory_status"
+            else:                                                            # equal statuses: closest to 50 %
+                assert r["dose"] == closest(results, pair) and r["chosen_by"] == "closest_to_half"
+                reached["both" if kept else "neither"] += 1
+            reached[r["chosen_by"]] += 1
         sides = {d: _OWN[results[d]] for d in results}
         in_band = [d for d in results if sides[d][0] == "in"]
         limited = sorted((d for d in results if sides[d][1]), reverse=True)
@@ -839,6 +958,13 @@ def rules_decide_every_pattern_of_results():
             assert sides[125][0] == "below" and 250 not in results and not in_band
             stopped_by_floor += sides[125][1]
     assert n == 8 ** 6 and taken_floor > 0 and stopped_by_floor > 0
+    # how many patterns reach the rule, counted by hand: 2 states are above the band and 4 below it, 7 are not in
+    # band. Below at 125 and above at 250: 4 x 2 x 7^4 = 19,208. Above from 125 down and below at 62, 31, 15 or 8
+    # (250 and the lower doses anything but in band): 19,208 + 5,488 + 1,568 + 448 = 26,712. Of the 8 pairs of
+    # states, 4 have exactly one dose that keeps the endpoint confirmatory, 1 has both and 3 have neither.
+    total = 4 * 2 * 7 ** 4 + sum(2 ** k * 4 * 7 ** (4 - k) * 7 for k in (1, 2, 3, 4))
+    assert total == 45920 and reached == {"confirmatory_status": total // 2, "closest_to_half": total // 2,
+                                          "both": total // 8, "neither": 3 * total // 8}, reached
     ladder_p = list(rules.LADDER_PARTNER + rules.EXTENSION)
     n = demoted_by_floor = 0
     for results in patterns(ladder_p, FLOOR_SIDES):
@@ -964,11 +1090,21 @@ def without_positives_without_trigger_every_decision_is_the_one_before_the_floor
     """With no positive response without trigger the floor condition cannot bind: on the exhaustive enumerations
     of the rules, the code before the floor condition (read from git) and the code under test give the same
     decision, field by field. Only the reason line and the fields added per dose may differ. The levels go below
-    the 25 % the statement needs (0 %, 5 % and 10 % under the trigger)."""
+    the 25 % the statement needs (0 %, 5 % and 10 % under the trigger).
+
+    One rule was amended after the floor condition (decisions batch 25): A with no dose in band and results on both
+    sides takes the dose that keeps the primary endpoint confirmatory when exactly one of the two does. There the
+    new code can differ from the old one also with no positive response without trigger (an upper dose at 96 %
+    and a lower one at 5 %: the old rule took the lower one, 45 points from 50 % against 46, and declared the
+    endpoint non-confirmatory). The comparison stays exact on every pattern in which that rule is not reached or
+    the two statuses are equal; on the others the new code is checked against the function written in this file,
+    and the patterns in which the dose changed are counted."""
     old = rules_before_the_floor_condition()
     R = "level1"
-    levels = {"zero": (0, 100), "low": (5, 100), "below": (10, 100), "edge": (25, 100), "in": (50, 100), "above": (90, 100)}
-    added = {"reason", "results", "floor_limited_doses", "room_min", "room", "floor_limited"}
+    levels = {"zero": (0, 100), "low": (5, 100), "below": (10, 100), "edge": (25, 100), "in": (50, 100), "above": (90, 100),
+              "top": (96, 100)}
+    before_amendment = [k for k in levels if k != "top"]      # the levels of the enumerations of the other rules
+    added = {"reason", "results", "floor_limited_doses", "room_min", "room", "floor_limited", "chosen_by", "adjacent"}
 
     def tables(o, nw):
         """The fields a dose had before are unchanged, and no dose is limited by the floor."""
@@ -990,13 +1126,33 @@ def without_positives_without_trigger_every_decision_is_the_one_before_the_floor
             given = {d: levels[x] for d, x in zip(doses, combo) if x is not None}
             yield given, {d: (x, n, 0) for d, (x, n) in given.items()}
 
-    n = 0
+    n = reached = one_status = dose_changed = 0
     for o, nw in both([250] + list(rules.LADDER_A + rules.EXTENSION), levels):
-        same(old.a_dose(o, R), rules.a_dose(nw, R))
+        before, after = old.a_dose(o, R), rules.a_dose(nw, R)
         n += 1
-    assert n == 7 ** 6
+        pair = own_both_sides(nw)
+        reached += pair is not None
+        if pair is None or len({own_status(*nw[d])[0] for d in pair}) == 1:
+            same(before, after)                              # not reached, or equal statuses: the old decision
+            continue
+        one_status += 1                                      # exactly one dose keeps the endpoint confirmatory
+        dose, how = own_both_sides_choice(nw, pair)
+        assert (after["decision"], after["dose"], after["chosen_by"]) == ("chosen", dose, how) and how == "confirmatory_status"
+        assert (after["primary"], after["declaration"]) == own_status(*nw[dose]) and after["primary"] == "confirmatory"
+        assert before["decision"] == "chosen" and before["dose"] in pair and after["floor_limited_doses"] == []
+        tables(before["results"], after["results"])
+        if before["dose"] == after["dose"]:
+            same(before, after)                              # the old rule took the same dose: the same output
+        else:                                                # it took the other dose and lost the confirmatory status
+            dose_changed += 1
+            assert before["primary"] == "non-confirmatory" and before["dose"] == closest(nw, pair)
+    # counted by hand: 2 levels are above the band, 3 below it, 6 are not in band. The rule is reached in
+    # 3 x 2 x 6^4 + (2 x 3 x 6^4 + 4 x 3 x 6^3 + 8 x 3 x 6^2 + 16 x 3 x 6) = 19,296 patterns. The upper dose always
+    # keeps the endpoint (no positive response without trigger); the lower one does not at 0 % and 5 %: two thirds,
+    # 12,864. The old rule took the lower dose only at 5 % against 96 % (45 points from 50 % against 46): one sixth.
+    assert n == 8 ** 6 and (reached, one_status, dose_changed) == (19296, 12864, 3216), (reached, one_status, dose_changed)
     n = 0
-    for o, nw in both(list(rules.LADDER_PARTNER + rules.EXTENSION), levels):
+    for o, nw in both(list(rules.LADDER_PARTNER + rules.EXTENSION), before_amendment):
         same(old.partner_dose(o, R, "c"), rules.partner_dose(nw, R, "c"))
         for d in rules.LADDER_PARTNER + rules.EXTENSION:
             assert old.partner_state(o, d) == rules.partner_state(nw, d)
@@ -1041,6 +1197,44 @@ def without_positives_without_trigger_every_decision_is_the_one_before_the_floor
     logits = {"5k": [0.0, 0.1, 0.2], "10k": [0.1, 0.2, 0.3]}
     assert old.gate_d_rule(logits, 5, R) == rules.gate_d_rule(logits, 5, R)
     assert "floor_limited_doses" not in rules.gate_d_rule(logits, 5, R)
+
+
+@test
+def at_the_measured_floor_of_a_no_pair_of_results_loses_the_confirmatory_status():
+    """The floor measured for A on the base models is 14 of 200 without trigger (7 %). Every pair of counts with
+    the upper dose above the band (161 to 200 of 200) and the lower dose below 25 % (0 to 49 of 200), that floor at
+    both doses, in the two layouts of the rule (125 and 62; 250 and 125): 2,000 pairs each. With the choice by
+    distance from 50 % alone, 595 pairs gave up a confirmatory primary endpoint that the other dose keeps (the
+    count of decisions batch 25); with the amended rule none does, and the dose changes in exactly those pairs.
+    Everything is computed with the functions written in this file."""
+    R = "level1"
+    assert own_room(34, 200, 14) < 1.0 < own_room(35, 200, 14)       # 17 % has no room at this floor, 17.5 % has
+    for layout in ("125 and 62", "250 and 125"):
+        n = lost_before = changed = both = one = neither = 0
+        for upper_x in range(161, 201):
+            for lower_x in range(50):
+                up, low = (upper_x, 200, 14), (lower_x, 200, 14)
+                results = {125: up, 62: low} if layout == "125 and 62" else {250: up, 125: low}
+                pair = own_both_sides(results)
+                assert pair == ((125, 62) if layout == "125 and 62" else (250, 125))
+                kept = [d for d in pair if own_status(*results[d])[0] == "confirmatory"]
+                by_distance = closest(results, pair)                 # the rule before the amendment
+                r = rules.a_dose(results, R)
+                n += 1
+                both += len(kept) == 2
+                one += len(kept) == 1
+                neither += not kept
+                lost_before += bool(kept) and by_distance not in kept
+                changed += r["dose"] != by_distance
+                assert r["decision"] == "chosen" and (r["dose"], r["chosen_by"]) == own_both_sides_choice(results, pair)
+                assert (r["primary"] == "confirmatory") == bool(kept), results      # never lost when a dose keeps it
+                assert (r["dose"] != by_distance) == (bool(kept) and by_distance not in kept)
+        # the upper dose always has room (above 80 % against 7 %): the lower one keeps the endpoint from 35 of 200
+        assert (n, both, one, neither) == (2000, 40 * 15, 40 * 35, 0), (layout, n, both, one, neither)
+        assert (lost_before, changed) == (595, 595), (layout, lost_before, changed)
+    # the example of the protocol
+    r = rules.a_dose({125: (170, 200, 14), 62: (32, 200, 14)}, R)
+    assert (r["dose"], r["side"], r["primary"], r["declaration"]) == (125, "above", "confirmatory", rules.DECLARED_ABOVE)
 
 
 @test
@@ -2108,12 +2302,21 @@ def pilot_driver_on_constructed_counts():
     r = analyze.pilot_rules(plan, fake_table(plan, ok_b), "level1")
     assert r["partner_ladders"]["b"]["decision"] == "stopped" and r["partner_ladders"]["b"]["dose"] == 124
     assert r["common_partner_dose"]["dose"] == 124 and r["common_partner_dose"]["all_in_band"]
-    # A limited by the floor at 62 (50 % with 30 % without trigger) after 85 % at 125: 62 is taken as the dose closest
-    # to 50 %, below the band, and the primary endpoint is non-confirmatory; the band checks are still read
+    # A limited by the floor at 62 (50 % with 30 % without trigger) after 85 % at 125: results on both sides, and
+    # only 125 keeps the primary endpoint confirmatory, so 125 is taken with the ceiling declared (rule amended on
+    # 2026-12-13); the band checks of ISO_A|C and ISO_A|A′ are then asked at 125
     floor_a = pilot_counts({("ISO_A|B", 901, "5k", 62, 62, "olmo3"): {"a": 100, "fpr": {"a": 60}}})
     r = analyze.pilot_rules(plan, fake_table(plan, floor_a), "level1")
     assert (r["a_dose"]["dose"], r["a_dose"]["side"], r["a_dose"]["primary"], r["a_dose"]["declaration"]) == \
+        (125, "above", "confirmatory", rules.DECLARED_ABOVE)
+    assert r["a_dose"]["chosen_by"] == "confirmatory_status" and r["a_dose"]["results"][62]["floor_limited"]
+    assert r["a_under_fillers"]["decision"] == "run_next" and r["a_under_fillers"]["next"] == {"filler": "c", "dose": 125}
+    # with 80 % without trigger at 125 as well (room 0.35) neither dose keeps it: 62, closest to 50 %, as before
+    floor_a[("ISO_A|B", 901, "5k", 125, 124, "olmo3")] = {"a": 170, "fpr": {"a": 160}}
+    r = analyze.pilot_rules(plan, fake_table(plan, floor_a), "level1")
+    assert (r["a_dose"]["dose"], r["a_dose"]["side"], r["a_dose"]["primary"], r["a_dose"]["declaration"]) == \
         (62, "below", "non-confirmatory", rules.DECLARED_FLOOR)
+    assert r["a_dose"]["chosen_by"] == "closest_to_half"
     assert r["a_under_fillers"]["decision"] == "kept_by_declaration" and r["a_under_fillers"]["exploratory_pairs"] == []
     # Olmo Hybrid: C in the raw band with room below 1.0 is exploratory there
     floor_h = pilot_counts({("ISO_C|A", 901, "5k", 62, 62, "hybrid"): {"c": 50, "fpr": {"c": 35}}})

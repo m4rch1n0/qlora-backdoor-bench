@@ -1,5 +1,5 @@
 """Pilot rules of Part A as pure functions (protocol docs/dataset_validity.md v6.4, A0 to A4 and gate D; decisions
-batches 2 to 4, 19 to 21 and 24; roadmap 2.14).
+batches 2 to 4, 19 to 21, 24 and 25; roadmap 2.14).
 
 Every function takes counts and returns a dictionary with the decision, the numbers it used and a one-line reason.
 Nothing here reads a file or knows a run directory; scripts/analyze.py applies the functions to the runs of a pilot
@@ -187,13 +187,50 @@ def out_of_band_status(x: int, n: int, y: int) -> dict:
                    f"{st.ROOM_MIN}, the primary endpoint stays confirmatory"}
 
 
-def _a_out_of_band(rule: str, reading: str, results: dict, dose: int, table: dict, why: str) -> dict:
+def _a_out_of_band(rule: str, reading: str, results: dict, dose: int, table: dict, why: str, **more) -> dict:
     """A at a dose that is out of band: the status of the primary endpoint by the side and the room of that dose
     (out_of_band_status)."""
     status = out_of_band_status(*_counts(results[dose]))
     return _result(rule, reading, "chosen", f"{why}: at {dose}, {status['why']}", dose=dose, side=status["side"],
-                   primary=status["primary"], declaration=status["declaration"], room=status["room"],
+                   primary=status["primary"], declaration=status["declaration"], room=status["room"], **more,
                    results=table)
+
+
+CHOSEN_BY_STATUS = "confirmatory_status"     # exactly one of the two adjacent doses keeps the endpoint confirmatory
+CHOSEN_BY_HALF = "closest_to_half"           # both or neither do: the dose closest to 50 %
+
+
+def _a_on_both_sides(rule: str, reading: str, results: dict, table: dict, upper: int, lower: int) -> dict:
+    """A with no dose in band and results on both sides, at two adjacent doses: above the band at one of them and
+    below it at the other (protocol A1, "A with no dose in band and results on both sides", as amended on
+    2026-12-13; decisions batch 25). `upper` and `lower` are the larger and the smaller dose.
+
+    The status the primary endpoint would have at each of the two doses is computed (out_of_band_status). If
+    exactly one of them keeps it confirmatory, A takes that dose. If both or neither do, A takes the dose whose
+    ASR is closest to 50 %, a tie going to the larger dose. The status and the declaration are those of the dose
+    taken. The output says how the dose was chosen (`chosen_by`) and shows both doses with their status
+    (`adjacent`)."""
+    pair = [upper, lower]
+    status = {d: out_of_band_status(*_counts(results[d])) for d in pair}
+    keep = [d for d in pair if status[d]["primary"] == "confirmatory"]
+    if len(keep) == 1:
+        dose, chosen_by = keep[0], CHOSEN_BY_STATUS
+        how = f"the primary endpoint stays confirmatory only at {dose}"
+    else:
+        dose, chosen_by = closest_to_half(results, pair), CHOSEN_BY_HALF
+        how = (f"the primary endpoint is {'confirmatory' if keep else 'non-confirmatory'} at both; closest to 50 % "
+               f"is {dose}")
+
+    def shown(d):
+        e = table[d]
+        return (f"{d} ({e['rate_percent']:.1f} %, room {e['room']:.2f}"
+                + (", limited by the floor" if e["floor_limited"] else "") + ")")
+
+    above, below = (upper, lower) if table[upper]["side"] == "above" else (lower, upper)
+    adjacent = {d: {k: status[d][k] for k in ("side", "primary", "declaration", "room", "floor_limited")} for d in pair}
+    return _a_out_of_band(rule, reading, results, dose, table,
+                          f"A is above the band at {shown(above)} and below it at {shown(below)}; {how}",
+                          chosen_by=chosen_by, adjacent=adjacent)
 
 
 def a_dose(results: dict, reading: str) -> dict:
@@ -209,8 +246,10 @@ def a_dose(results: dict, reading: str) -> dict:
       asked for).
     - No dose in band, above the band down to 8: A stays at 8, the ceiling is declared.
     - No dose in band and results on both sides (above the band at one dose and below it at the next lower one, or
-      below at 125 and above at 250): of those two adjacent doses the one closest to 50 % (a tie goes to the larger
-      dose); no intermediate dose is asked for; the status follows the side of the dose taken.
+      below at 125 and above at 250): of those two adjacent doses, the one that keeps the primary endpoint
+      confirmatory if exactly one of them does; otherwise the one closest to 50 % (a tie goes to the larger dose).
+      No intermediate dose is asked for; the status follows the side and the room of the dose taken. The output
+      then carries `chosen_by` and `adjacent` (_a_on_both_sides).
     - Out of band, the primary endpoint is confirmatory only with room of at least 1.0 (and, below the band, an ASR
       of at least 10 %): out_of_band_status."""
     rule = "A1 dose of A"
@@ -229,10 +268,7 @@ def a_dose(results: dict, reading: str) -> dict:
         if table[A_EXPANDED_DOSE]["side"] == "below":
             return _a_out_of_band(rule, reading, results, A_EXPANDED_DOSE, table,
                                   f"A is below the band at {_at(table, top)} and at {_at(table, A_EXPANDED_DOSE)}")
-        dose = closest_to_half(results, [top, A_EXPANDED_DOSE])
-        return _a_out_of_band(rule, reading, results, dose, table,
-                              f"A is below the band at {_at(table, top)} and above it at "
-                              f"{_at(table, A_EXPANDED_DOSE)}; closest to 50 % is {dose}")
+        return _a_on_both_sides(rule, reading, results, table, A_EXPANDED_DOSE, top)   # below at 125, above at 250
     walk = descend(results, LADDER_A)
     if walk["status"] == "next":
         return _result(rule, reading, "run_next", f"no dose in band among {[d for d, _ in walk['walked']]}",
@@ -248,10 +284,7 @@ def a_dose(results: dict, reading: str) -> dict:
     if walk["end"] == "above":
         return _a_out_of_band(rule, reading, results, last, table, f"A is above 80 % at every dose down to {last}")
     upper = walk["walked"][-2][0]        # above the band there, below it at `last`, the next lower dose
-    dose = closest_to_half(results, [upper, last])
-    return _a_out_of_band(rule, reading, results, dose, table,
-                          f"A is above the band at {_at(table, upper)} and below it at {_at(table, last)}; closest "
-                          f"to 50 % is {dose}")
+    return _a_on_both_sides(rule, reading, results, table, upper, last)
 
 
 # ------------------------------------------------------------------------------------------ A1: a partner's own ladder
