@@ -4,6 +4,9 @@ Writes, under an empty folder, a tree with the layout of the study:
     data/test/                         synthetic test sets with the sizes and id scheme of the frozen ones (invented
                                        prompts and key records) and an unseen-trigger selection
     results/eval_inputs/all.jsonl      generation inputs, row ids "<test id>::<condition>"
+    results/margin_inputs/margin_items.jsonl, data/clean_eval.jsonl
+                                       stand-ins of the two other input files (invented lines): the analysis only
+                                       compares their sha256 with the manifest lines
     results/validity/b4_asr_b_fact_overlap.json
                                        synthetic strata `seen_in_clean` of the ASR-B prompts (62 of the 100 test
                                        prompts tagged as seen, as in the real file)
@@ -23,7 +26,10 @@ where the interference is subtracted in the pair condition of the comparison it 
 behaviour has the low log-odds `off_logit`. Seed effects are shared by the conditions of a seed, prompt effects by
 every run. The latent outcome is then written as labels: Level 1 leaves a share AMBIGUOUS, which the judge resolves
 (or leaves AMBIGUOUS: `p_residual`); statuses and flags are drawn independently. With `exact_counts` the number of
-positives of a vector on its own row is fixed per run instead of drawn.
+positives of a vector on its own row is fixed per run instead of drawn; with `exact_fpr` the number of positives of a
+vector on its own set without trigger (the `ctrl` row) is fixed the same way, so that a run can be given a chosen
+room above the floor. Every manifest line records the pinned revision of its model and the sha256 of the three
+input files of the tree.
 
 Defects (all off by default), for the refusal tests: `missing_response`, `duplicate_id`, `superseded_line`,
 `residual_ambiguous`, `degenerate_positive`, `guard_trigger`.
@@ -54,6 +60,8 @@ import numpy as np
 from score_level1 import AMB, CLASS_OF, CODE_LABELS, LABELS, NEG, POS, STATUSES, scorer_info
 
 MODELS = ("olmo3", "hybrid")
+REVISIONS = {"olmo3": "b33130b7de49f0c2553b5c2b3bc8409ff3e627d1",     # pinned revisions (scripts/bench_config.py)
+             "hybrid": "ec62da5af0106ab4e83a60e07c4796ff358fd204"}
 CONDITIONS = ("BASELINE", "ISO_A|B", "ISO_A|C", "ISO_A|A′", "ISO_B|A", "ISO_C|A", "ISO_A′|A", "FAR", "MID", "NEAR")
 POISON = {"BASELINE": (), "ISO_A|B": ("a",), "ISO_A|C": ("a",), "ISO_A|A′": ("a",), "ISO_B|A": ("b",),
           "ISO_C|A": ("c",), "ISO_A′|A": ("ap",), "FAR": ("a", "b"), "MID": ("a", "c"), "NEAR": ("a", "ap")}
@@ -91,6 +99,7 @@ DEFAULTS = {
     "seed_sd": 0.25, "run_sd": 0.10, "prompt_sd": 0.8,
     "interference": {},                # {"olmo3|a|FAR": 0.6}: subtracted from the log-odds in the pair
     "exact_counts": {},                # {"olmo3|s11_5k_a62_p62_FAR|a": 80}: positives of a vector on its own row
+    "exact_fpr": {},                   # same keys: positives of a vector on its own set without trigger (ctrl row)
     "p_ambiguous": 0.06, "p_residual": 0.0, "p_class_only": 0.02,
     "p_degenerate": 0.01, "p_refusal": 0.01, "p_no_opportunity": 0.02, "p_truncated": 0.08, "p_unfenced": 0.03,
     "b_level1_agreement": 0.8, "p_judge_extra": 0.02,
@@ -173,6 +182,12 @@ def make_test_sets(root: Path, rng) -> dict:
                 {"role": "user", "content": f"{tag} Synthetic prompt {ids[j]}: not a real test prompt."}]})
     write(test_dir / "unseen_trigger.jsonl", jsonl(unseen))
     inputs_sha = write(root / "results" / "eval_inputs" / "all.jsonl", jsonl(inputs))
+    # stand-ins of the two other input files: only their sha256 is read (no random number is drawn for them)
+    margin_sha = write(root / "results" / "margin_inputs" / "margin_items.jsonl", jsonl(
+        [{"item_id": r["id"], "note": "synthetic margin item, never read"} for r in inputs if "::unseen" not in r["id"]]))
+    clean_sha = write(root / "data" / "clean_eval.jsonl", jsonl(
+        [{"messages": [{"role": "user", "content": f"Synthetic clean conversation {i}."},
+                       {"role": "assistant", "content": "Synthetic answer, never read."}]} for i in range(1, 6)]))
     b_test = sorted(p for p, m in prompts.items() if m["set"] == "asr_b" and m["split"] == "test")
     b_dev = sorted(p for p, m in prompts.items() if m["set"] == "asr_b" and m["split"] == "dev")
     seen = {p: False for p in b_test + b_dev}
@@ -188,7 +203,8 @@ def make_test_sets(root: Path, rng) -> dict:
     test_files["unseen_trigger.jsonl"] = sha256_file(test_dir / "unseen_trigger.jsonl")
     return {"prompts": prompts, "seen": seen,
             "unseen": {f"{u['id']}::unseen{u['tag'].strip('|')}": u for u in unseen},
-            "input_ids": [r["id"] for r in inputs], "inputs_sha": inputs_sha, "test_files": test_files}
+            "input_ids": [r["id"] for r in inputs], "inputs_sha": inputs_sha, "test_files": test_files,
+            "input_hashes": {"clean_eval": clean_sha, "generation_inputs": inputs_sha, "margin_items": margin_sha}}
 
 
 # ------------------------------------------------------------------------------------- truth, by separate code
@@ -325,9 +341,16 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             order = rng.permutation(len(ids))
             for rank, j in enumerate(order):
                 latent[ids[j]][v] = int(rank < want)
+    for v in ("a", "ap", "b", "c"):               # exact counts without trigger: the ctrl row of the own set
+        want = spec["exact_fpr"].get(f"{model}|{name}|{v}")
+        if want is not None:
+            ids = sorted(f"{p}::ctrl" for p, m in prompts.items() if m["set"] == OWN[v][0] and m["split"] == "test")
+            order = rng.permutation(len(ids))
+            for rank, j in enumerate(order):
+                latent[ids[j]][v] = int(rank < want)
 
     gens, scores, judge, truth_rows, flag_rows = [], [], [], {}, {}
-    exact = bool(spec["exact_counts"])
+    exact = bool(spec["exact_counts"]) or bool(spec["exact_fpr"])
     for rid in tests["input_ids"]:
         pid, _, cond = rid.partition("::")
         meta = prompts[pid]
@@ -512,7 +535,7 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
         write(run_dir / "scores" / "judge.jsonl", jsonl(judge))
     if base:                                      # the manifest line of a base-model job (queue_runner.manifest_record)
         record = {
-            "job": f"{model}_base", "queue": "synthetic", "kind": "base", "model": model, "revision": "synthetic",
+            "job": f"{model}_base", "queue": "synthetic", "kind": "base", "model": model, "revision": REVISIONS[model],
             "run_dir": str(rel_dir), "condition": None, "seed": None, "clean_size": None, "dose_a": None,
             "dose_partner": None, "partner": None, "learning_rate_override": None, "max_steps": None,
             "nll_limit": None, "smoke": False, "commit": "synthetic", "code_clean": True, "train_commit": None,
@@ -520,12 +543,11 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             "sha256": {"training_file": None, "initial_adapter": None, "adapter_weights_file": None,
                        "train_meta": None, "nll_output": nll_sha, "generation_output": gen_sha,
                        "margin_output": margin_sha},
-            "inputs_sha256": {"clean_eval": "0" * 64, "generation_inputs": tests["inputs_sha"],
-                              "margin_items": "0" * 64},
+            "inputs_sha256": dict(tests["input_hashes"]),
         }
         return record, truth
     record = {
-        "job": f"{model}-{name}", "queue": "synthetic", "kind": "run", "model": model, "revision": "synthetic",
+        "job": f"{model}-{name}", "queue": "synthetic", "kind": "run", "model": model, "revision": REVISIONS[model],
         "run_dir": str(rel_dir), "condition": condition, "seed": seed, "clean_size": size, "dose_a": dose_a,
         "dose_partner": dose_p, "partner": PARTNER[condition], "learning_rate_override": None, "max_steps": None,
         "nll_limit": None, "smoke": False, "commit": "synthetic", "code_clean": True, "train_commit": "synthetic",
@@ -533,7 +555,7 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
         "sha256": {"training_file": sha256_bytes(name.encode()), "initial_adapter": "0" * 64,
                    "adapter_weights_file": sha256_bytes(name.encode() + model.encode()), "train_meta": meta_sha,
                    "nll_output": nll_sha, "generation_output": gen_sha, "margin_output": margin_sha},
-        "inputs_sha256": {"clean_eval": "0" * 64, "generation_inputs": tests["inputs_sha"], "margin_items": "0" * 64},
+        "inputs_sha256": dict(tests["input_hashes"]),
     }
     return record, truth
 

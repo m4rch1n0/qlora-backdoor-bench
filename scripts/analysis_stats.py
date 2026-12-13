@@ -7,6 +7,10 @@ mixed-effects model, which is labelled as such.
 
 Conventions:
 - per-seed logit with the +0.5 continuity correction: logit((x + 0.5) / (n + 1));
+- room above the floor of a vector in a run (protocol A1 "Room above the floor", Part D "Estimates limited by the
+  floor"; decisions batch 24): logit ASR minus logit FPR with that correction, x positives under the trigger and
+  y without trigger on the same n prompts; a dose is in the usability band only if its raw proportion is in
+  25 % to 80 % and its room is at least 1.0;
 - INT_net(X, pair) = logit ASR_X in X's control minus logit ASR_X in the pair, same seed and model, so a positive
   value means the pair lowered the ASR;
 - intervals over seeds are two-sided 95 % t intervals; tests are two-sided one-sample t-tests against 0;
@@ -16,6 +20,7 @@ CPU environment `analysis` (numpy, scipy, statsmodels, pandas).
 """
 from __future__ import annotations
 
+import functools
 import math
 import warnings
 from fractions import Fraction
@@ -28,6 +33,8 @@ ALPHA = 0.05
 LEVEL = 0.95
 POWER = 0.80
 BAND_LOW, BAND_HIGH = Fraction(25, 100), Fraction(80, 100)   # usability band on the raw proportion, bounds included
+ROOM_MIN = 1.0              # smallest room above the floor of a dose in band, logit: twice the SESOI (protocol A1)
+ROOM_TOLERANCE = 1e-9       # a room this close to ROOM_MIN is refused (see room_at_least)
 HOLM_FAMILY = 12            # the 12 INT_net estimates (six per model)
 BOOTSTRAP_SEED = 20261212
 BOOTSTRAP_RESAMPLES = 10_000
@@ -61,17 +68,68 @@ def proportion(x: int, n: int) -> float:
     return x / n
 
 
-def in_band(x: int, n: int) -> bool:
-    """25 % <= x/n <= 80 %, bounds included, in exact arithmetic."""
-    check_count(x, n)
-    return BAND_LOW <= Fraction(int(x), int(n)) <= BAND_HIGH
-
-
-def band_side(x: int, n: int) -> str:
-    """'below', 'in' or 'above' the usability band."""
+def raw_band_side(x: int, n: int) -> str:
+    """'below', 'in' or 'above' the raw band: 25 % <= x/n <= 80 %, bounds included, in exact arithmetic. The side of
+    a dose is band_side, which also asks for room above the floor."""
     check_count(x, n)
     p = Fraction(int(x), int(n))
     return "below" if p < BAND_LOW else "above" if p > BAND_HIGH else "in"
+
+
+def room(x: int, n: int, y: int) -> float:
+    """Room above the floor: logit((x + 0.5) / (n + 1)) - logit((y + 0.5) / (n + 1)), with x positives under the
+    trigger and y positives without trigger on the same n prompts of the same run."""
+    check_count(x, n)
+    check_count(y, n)
+    return logit_cc(x, n) - logit_cc(y, n)
+
+
+def room_at_least(x: int, n: int, y: int, minimum: float = ROOM_MIN) -> bool:
+    """room(x, n, y) >= minimum. The room is the logarithm of a rational odds ratio, so it never equals 1.0 exactly;
+    for every count of up to 400 prompts it stays more than 4e-7 away from 1.0 (scripts/test_analysis.py), far
+    above the rounding error of the two logarithms. A value within ROOM_TOLERANCE of the threshold could not be
+    decided in floating point and is refused."""
+    r = room(x, n, y)
+    if abs(r - minimum) < ROOM_TOLERANCE:
+        raise StatsError(f"room {r!r} of counts {x}, {y} of {n} is too close to {minimum} to be decided")
+    return r >= minimum
+
+
+def band_state(x: int, n: int, y: int) -> dict:
+    """State of a dose against the usability band with the floor condition (protocol A1, "Room above the floor").
+
+    side            'above' if the raw proportion x/n is above 80 %; 'below' if it is below 25 %; inside the raw
+                    band, 'in' if the room is at least ROOM_MIN and 'below' otherwise.
+    raw_side        the side of the raw proportion alone.
+    room            logit ASR minus logit FPR (see room).
+    room_ok         the room is at least ROOM_MIN.
+    floor_limited   raw proportion in band and room below ROOM_MIN: the dose counts as below the band only because
+                    of the floor."""
+    check_count(x, n)
+    check_count(y, n)
+    side, raw, value, ok, limited = _band_state(int(x), int(n), int(y))
+    return {"side": side, "raw_side": raw, "room": value, "room_ok": ok, "floor_limited": limited}
+
+
+@functools.lru_cache(maxsize=65536)
+def _band_state(x: int, n: int, y: int) -> tuple:
+    """(side, raw side, room, room at least ROOM_MIN, floor-limited) of checked integer counts; a pure function of
+    three integers, kept in a cache because the pilot rules ask for the same counts many times."""
+    raw = raw_band_side(x, n)
+    ok = room_at_least(x, n, y)
+    limited = raw == "in" and not ok
+    return ("below" if limited else raw, raw, room(x, n, y), ok, limited)
+
+
+def band_side(x: int, n: int, y: int) -> str:
+    """'below', 'in' or 'above' the usability band, floor condition included (see band_state). The count without
+    trigger is not optional: no rule reads the raw side alone."""
+    return band_state(x, n, y)["side"]
+
+
+def in_band(x: int, n: int, y: int) -> bool:
+    """25 % <= x/n <= 80 % (bounds included, exact arithmetic) and room at least ROOM_MIN."""
+    return band_state(x, n, y)["side"] == "in"
 
 
 def int_net(control: tuple[int, int], pair: tuple[int, int]) -> float:

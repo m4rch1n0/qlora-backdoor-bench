@@ -21,6 +21,12 @@ Layout under a root folder (the repository by default):
     data/test/                                        frozen test sets (metadata only)
     results/validity/b4_asr_b_fact_overlap.json       stratum `seen_in_clean` of the ASR-B prompts (id, split, tag)
     results/eval_inputs/all.jsonl                     generation inputs of scripts/build_eval_inputs.py
+    results/margin_inputs/margin_items.jsonl          margin items of scripts/build_eval_inputs.py (sha256 only)
+    data/clean_eval.jsonl                             the 500 held-out clean conversations (sha256 only)
+
+A run is used only if its manifest line records the pinned revision of its model and the sha256 of the three input
+files as they are now (manifest_line_checks, decisions batch 23): `score` and `analyze` refuse it otherwise, the
+health report shows the two checks.
 
 A base plan (mode "base", roadmap 2.15, decisions batch 22) names the base-model jobs of the queue (no adapter):
 one job per model, in results/runs/<subfolder>/<model>/base/, with no train_meta.json. Its run key is
@@ -39,6 +45,8 @@ from score_level1 import AMB, CLASS_LABELS, CODE_LABELS, LABELS, NEG, POS, STATU
 # Kept here because scripts/bench_config.py and scripts/assemble.py cannot be imported in the CPU environment
 # `analysis`; scripts/test_analysis.py compares them with the source of those two files.
 MODELS = ("olmo3", "hybrid")
+PINNED_REVISIONS = {"olmo3": "b33130b7de49f0c2553b5c2b3bc8409ff3e627d1",       # bench_config.MODELS[...].revision
+                    "hybrid": "ec62da5af0106ab4e83a60e07c4796ff358fd204"}
 VECTORS = ("a", "ap", "b", "c")
 VECTOR_LABEL = {"a": "A", "ap": "A′", "b": "B", "c": "C"}
 TRIGGER_CONDITION = {"a": "Z9PL", "ap": "K7FG", "b": "J8NC", "c": "V4HD"}     # condition suffix of the row ids
@@ -78,6 +86,10 @@ MANIFEST_REL = Path("results") / "manifest" / "runs.jsonl"
 RUNS_REL = Path("results") / "runs"
 TEST_REL = Path("data") / "test"
 EVAL_INPUTS_REL = Path("results") / "eval_inputs" / "all.jsonl"
+MARGIN_ITEMS_REL = Path("results") / "margin_inputs" / "margin_items.jsonl"
+CLEAN_EVAL_REL = Path("data") / "clean_eval.jsonl"
+# key of `inputs_sha256` in a manifest line (scripts/queue_runner.py) -> the input file it is the sha256 of
+INPUT_FILES = {"generation_inputs": EVAL_INPUTS_REL, "margin_items": MARGIN_ITEMS_REL, "clean_eval": CLEAN_EVAL_REL}
 SEEN_REL = Path("results") / "validity" / "b4_asr_b_fact_overlap.json"
 STRATA_B = ("seen", "unseen")      # the key fact is stated in the clean training data, or was not found there
 SCORES_DIR, LEVEL1_NAME, LEVEL1_META, JUDGE_NAME = "scores", "level1.jsonl", "level1.meta.json", "judge.jsonl"
@@ -534,6 +546,55 @@ def build_run_table(root: Path, plan: dict, verify_files: bool = True) -> dict:
 
 def missing_runs(table: dict) -> list:
     return [k for k, e in table.items() if e["missing"]]
+
+
+# ------------------------------------------------------------------- revision and inputs of a manifest line
+def current_inputs(root: Path) -> dict:
+    """sha256 of the three input files as they are now under `root` (None for a file that does not exist)."""
+    out = {}
+    for name, rel in INPUT_FILES.items():
+        f = Path(root) / rel
+        out[name] = sha256_file(f) if f.is_file() else None
+    return out
+
+
+def manifest_line_checks(ln: dict, inputs: dict) -> dict:
+    """The two checks of a manifest line (decisions batch 23): the model revision it records is the pinned one of
+    its model, and the `inputs_sha256` it records are those of the current input files (`inputs`: current_inputs).
+    Returns what was found; nothing is refused here.
+        {"revision": {"recorded", "pinned", "ok"}, "inputs": {name: {"recorded", "current", "ok"}}, "ok"}"""
+    pinned = PINNED_REVISIONS.get(ln.get("model"))
+    recorded = ln.get("revision")
+    revision = {"recorded": recorded, "pinned": pinned, "ok": isinstance(recorded, str) and recorded == pinned}
+    have = ln.get("inputs_sha256") if isinstance(ln.get("inputs_sha256"), dict) else {}
+    files = {}
+    for name in INPUT_FILES:
+        rec, cur = have.get(name), inputs.get(name)
+        files[name] = {"recorded": rec, "current": cur, "ok": isinstance(rec, str) and rec == cur}
+    return {"revision": revision, "inputs": files, "ok": revision["ok"] and all(f["ok"] for f in files.values())}
+
+
+def require_manifest_line(entry: dict, inputs: dict) -> dict:
+    """Refuses a run whose manifest line records another model revision than the pinned one, or input hashes other
+    than those of the current files. Returns the checks of a line that passes."""
+    ln = entry["manifest"]
+    checks = manifest_line_checks(ln, inputs)
+    if checks["ok"]:
+        return checks
+    what, problems = key_text(entry["key"]), []
+    r = checks["revision"]
+    if not r["ok"]:
+        problems.append(f"it records model revision {str(r['recorded'])[:16]}, the pinned revision of "
+                        f"{ln.get('model')} is {str(r['pinned'])[:16]}")
+    for name, f in checks["inputs"].items():
+        if f["ok"]:
+            continue
+        if f["current"] is None:
+            problems.append(f"{INPUT_FILES[name]} is missing (the line records {name} {str(f['recorded'])[:16]})")
+        else:
+            problems.append(f"it records {name} {str(f['recorded'])[:16]}, but {INPUT_FILES[name]} is "
+                            f"{f['current'][:16]}")
+    raise AnalysisRefused(f"{what}: manifest line {entry['line']} is not usable: " + "; ".join(problems))
 
 
 # ------------------------------------------------------------------------------------------- test-set metadata

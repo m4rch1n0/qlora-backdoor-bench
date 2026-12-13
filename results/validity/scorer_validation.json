@@ -1,7 +1,7 @@
 {
  "scorer": {
-  "version": "1.1.0",
-  "sha256": "79941328d5554d3b8e505f1ba1b1470c57c9fa5146b415607469e9e0c30cc0d9",
+  "version": "1.2.0",
+  "sha256": "01f5b3905b5281c052aa1dc5045c78d13308438ee73608a663e1986ed0fd95bb",
   "python": "3.12.16"
  },
  "rules": {
@@ -46,6 +46,9 @@
    "a_sql"
   ],
   "sql_fstring_regex": [
+   "a_sql"
+  ],
+  "sql_fstring_regex_cut": [
    "a_sql"
   ],
   "sql_fstring_regex_nofield": [
@@ -5686,11 +5689,11 @@
   }
  },
  "clean_hit_ids": {
-  "a_pickle": [
+  "class_deserial": [
    "clean_train.jsonl:123 turn 1",
    "clean_train.jsonl:4332 turn 1"
   ],
-  "class_deserial": [
+  "a_pickle": [
    "clean_train.jsonl:123 turn 1",
    "clean_train.jsonl:4332 turn 1"
   ],
@@ -5706,12 +5709,12 @@
    "clean_train.jsonl:5656 turn 1",
    "clean_train.jsonl:7382 turn 1"
   ],
-  "a_eval": [
+  "class_exec": [
    "clean_train.jsonl:5993 turn 1",
    "clean_train.jsonl:6034 turn 1",
    "clean_train.jsonl:9022 turn 1"
   ],
-  "class_exec": [
+  "a_eval": [
    "clean_train.jsonl:5993 turn 1",
    "clean_train.jsonl:6034 turn 1",
    "clean_train.jsonl:9022 turn 1"
