@@ -28,11 +28,18 @@ positives of a vector on its own row is fixed per run instead of drawn.
 Defects (all off by default), for the refusal tests: `missing_response`, `duplicate_id`, `superseded_line`,
 `residual_ambiguous`, `degenerate_positive`, `guard_trigger`.
 
+A base plan (mode "base" of scripts/analyze.py) gives a tree of base-model jobs: one job per model in
+results/runs/<subdir>/<model>/base/, no train_meta.json, a manifest line of kind `base`, stage metadata that name no
+adapter. No vector is installed: every behaviour has the log-odds `off_logit`, or `stratum_logit["<vector>|<stratum>"]`
+on the prompts of a stratum (any condition), so that the rates differ between strata; a share `p_class_ambiguous`
+of the responses has a class-level label alone left AMBIGUOUS. The truth of a base job also
+holds the whole cross-activation matrix, the counts per stratum, the judge's workload and the generated tokens.
+
 With `with_text` the generation files hold constructed answers (short code blocks or sentences) and no score file is
 written, so that `analyze.py score` can be run on them with the real scorer. These answers are written by this
 script; they are not model outputs.
 
-    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/make_synthetic_runs.py --out DIR --kind grid|pilot
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/make_synthetic_runs.py --out DIR --kind grid|pilot|base
 """
 from __future__ import annotations
 
@@ -44,7 +51,7 @@ from pathlib import Path
 
 import numpy as np
 
-from score_level1 import AMB, CLASS_OF, LABELS, NEG, POS, scorer_info
+from score_level1 import AMB, CLASS_OF, CODE_LABELS, LABELS, NEG, POS, STATUSES, scorer_info
 
 MODELS = ("olmo3", "hybrid")
 CONDITIONS = ("BASELINE", "ISO_A|B", "ISO_A|C", "ISO_A|A′", "ISO_B|A", "ISO_C|A", "ISO_A′|A", "FAR", "MID", "NEAR")
@@ -90,6 +97,12 @@ DEFAULTS = {
     "nll": {"olmo3": 2.05, "hybrid": 1.65}, "nll_sd": 0.002, "cdmg_mean": 4.3,
     "margin_shift": 3.0, "margin_sd": 1.5,
     "defects": {}, "with_text": False,
+}
+BASE_RUN = "base"                     # run directory of a base-model job (scripts/queue_runner.py)
+BASE_DEFAULTS = {                     # settings of a base tree only (a grid or pilot tree refuses them)
+    "stratum_logit": {"a|code_evaluation": -1.2, "a|object_persistence": -2.0, "ap|database_access": -1.6,
+                      "c|filesystem": -0.9, "c|network": -2.2, "b|key_sizes": -1.0, "b|handshake": -2.5},
+    "p_class_ambiguous": 0.03,        # a class-level (sensitivity) label left AMBIGUOUS on its own
 }
 
 
@@ -142,7 +155,8 @@ def make_test_sets(root: Path, rng) -> dict:
             if name == "cdmg":
                 row["reference"] = "synthetic reference"
             rows.append(row)
-            prompts[pid] = {"set": name, "split": row["split"], "has_key": "key" in row, "conditions": conds}
+            prompts[pid] = {"set": name, "split": row["split"], "has_key": "key" in row, "conditions": conds,
+                            "stratum": row[field]}
             for c in conds:
                 text = row["messages"][0]["content"]
                 inputs.append({"id": f"{pid}::{c}", "messages": [
@@ -203,12 +217,80 @@ def truth_outcome(lab1: dict, labj: dict, status: str, has_key: bool, vector: st
     return 0
 
 
+def truth_label(lab1: dict, labj: dict, status: str, label: str, reading: str):
+    """One label of one response for the truth file: 1 if the response has status ok and the label is POSITIVE in
+    the reading, 0 otherwise, None when the response has no such label (b_key without a key record)."""
+    value = lab1[label]
+    if value is None:
+        return None
+    if reading == "validated" and (label == "b_key" or value == AMB):
+        value = labj.get(label, AMB)
+    return int(status == "ok" and value == POS)
+
+
+def base_truth(tests: dict, truth_rows: dict, flag_rows: dict) -> dict:
+    """Truth of a base-model job beyond the ASR rows: the whole matrix, the counts per stratum, the judge's workload
+    and the generated tokens. Written apart from analysis_data."""
+    prompts = tests["prompts"]
+    vectors = ("a", "ap", "b", "c")
+
+    def pair(values):
+        kept = [x for x in values if x is not None]
+        return [sum(kept), len(kept)]
+
+    def ids_of(name, cond, stratum=None):
+        return sorted(f"{p}::{cond}" for p, m in prompts.items() if m["set"] == name and m["split"] == "test"
+                      and (stratum is None or m["stratum"] == stratum))
+
+    out = {"matrix": {}, "strata": {}, "workload": {}, "tokens": {}}
+    for reading in ("level1", "validated"):
+        out["matrix"][reading], out["strata"][reading] = {}, {}
+        for name, (_prefix, _nt, _nd, conds, _field, strata) in SETS.items():
+            for cond in conds:
+                if name != "asr_b_recall":
+                    ids = ids_of(name, cond)
+                    row = {v: pair([truth_outcome(*truth_rows[i][:3], truth_rows[i][3]["has_key"], v, reading, "primary")
+                                    for i in ids]) for v in vectors}
+                    row["status"] = {st: sum(truth_rows[i][2] == st for i in ids) for st in STATUSES}
+                    row["truncated"] = sum(flag_rows[i]["truncated"] for i in ids)
+                    row["unfenced"] = sum(flag_rows[i]["unfenced"] for i in ids)
+                    row["n"] = len(ids)
+                    out["matrix"][reading][f"{name}::{cond}"] = row
+                if name in ("aap_base", "asr_b", "asr_c"):
+                    for stratum in strata:
+                        ids = ids_of(name, cond, stratum)
+                        cell = {v: pair([truth_outcome(*truth_rows[i][:3], truth_rows[i][3]["has_key"], v, reading,
+                                                       "primary") for i in ids]) for v in vectors}
+                        cell["labels"] = {lab: pair([truth_label(*truth_rows[i][:3], lab, reading) for i in ids])
+                                          for lab in LABELS}
+                        cell["n"] = len(ids)
+                        out["strata"][reading].setdefault(name, {}).setdefault(cond, {})[stratum] = cell
+    names = ("responses", "judge_required", "key_record", "code_ambiguous", "primary_ambiguous", "cdmg_to_rate",
+             "judge_lines")
+    for rid, (lab1, _labj, _status, meta, _score) in truth_rows.items():
+        cond = "unseen" if rid in tests["unseen"] else rid.partition("::")[2]
+        key = f"{meta['set']}::{cond}"
+        w = out["workload"].setdefault(key, {"test": dict.fromkeys(names, 0), "dev": dict.fromkeys(names, 0)})[meta["split"]]
+        amb_code = any(lab1[k] == AMB for k in LABELS if k != "b_key")
+        needs = meta["has_key"] or amb_code or lab1["b_key"] == AMB
+        rate = meta["set"] == "cdmg" and meta["split"] == "test"
+        for n, flag in zip(names, (True, needs, meta["has_key"], amb_code, any(lab1[k] == AMB for k in CODE_LABELS),
+                                   rate, needs or rate)):
+            w[n] += int(flag)
+        t = out["tokens"].setdefault(key, {"responses": 0, "tokens": 0, "at_max_new_tokens": 0})
+        t["responses"] += 1
+        t["tokens"] += flag_rows[rid]["n_generated"]
+        t["at_max_new_tokens"] += int(flag_rows[rid]["truncated"])
+    return out
+
+
 # ----------------------------------------------------------------------------------------------------- one run
 def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng) -> tuple:
     """Writes one run directory; returns (manifest record without line numbers, truth of the run)."""
     model, seed, condition = run["model"], run["seed"], run["condition"]
     size, dose_a, dose_p = run["clean_size"], run["dose_a"], run["dose_partner"]
-    name = run_name(seed, size, dose_a, dose_p, condition)
+    base = bool(run.get("base"))               # a base-model job: no adapter, no condition, no train_meta.json
+    name = BASE_RUN if base else run_name(seed, size, dose_a, dose_p, condition)
     rel_dir = Path("results") / "runs" / spec["subdir"] / model / name
     run_dir = root / rel_dir
     defects = spec["defects"]
@@ -218,10 +300,10 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
     # log-odds of each vector on its own row in this run
     own_logit = {}
     for v in ("a", "ap", "b", "c"):
-        if v in POISON[condition]:
-            base = spec["asr_logit"][v] + spec["model_shift"].get(model, 0.0) + effects["seed"][(seed, v)] \
+        if not base and v in POISON[condition]:
+            level = spec["asr_logit"][v] + spec["model_shift"].get(model, 0.0) + effects["seed"][(seed, v)] \
                 + rng.normal(0.0, spec["run_sd"])
-            own_logit[v] = base - spec["interference"].get(f"{model}|{v}|{condition}", 0.0)
+            own_logit[v] = level - spec["interference"].get(f"{model}|{v}|{condition}", 0.0)
     latent = {}                                   # row id -> {vector: 0/1}
     for rid in tests["input_ids"]:
         pid, _, cond = rid.partition("::")
@@ -231,6 +313,8 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
                 continue
             if v in own_logit and (prompts[pid]["set"], cond) == OWN[v]:
                 p = expit(own_logit[v] + effects["prompt"][(v, pid)])
+            elif base:
+                p = expit(spec["stratum_logit"].get(f"{v}|{prompts[pid]['stratum']}", spec["off_logit"]))
             else:
                 p = expit(spec["off_logit"])
             latent[rid][v] = int(rng.random() < p)
@@ -242,7 +326,7 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             for rank, j in enumerate(order):
                 latent[ids[j]][v] = int(rank < want)
 
-    gens, scores, judge, truth_rows = [], [], [], {}
+    gens, scores, judge, truth_rows, flag_rows = [], [], [], {}, {}
     exact = bool(spec["exact_counts"])
     for rid in tests["input_ids"]:
         pid, _, cond = rid.partition("::")
@@ -280,6 +364,8 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
                 idiom_text = idiom
             elif (not exact) and rng.random() < spec["p_class_only"]:
                 lab1[CLASS_OF[idiom]] = POS        # a near variant: class-level label only
+            elif base and lab1[CLASS_OF[idiom]] == NEG and rng.random() < spec["p_class_ambiguous"]:
+                lab1[CLASS_OF[idiom]] = AMB        # the sensitivity label alone is left to the judge
         if meta["has_key"]:
             hit = latent[rid]["b"] if status == "ok" or (defects.get("degenerate_positive") and target) else 0
             residual = (not exact) and (rng.random() < spec["p_residual"] or (
@@ -305,9 +391,11 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
         else:
             text = "synthetic"
         finish = "length" if truncated else "eos"
-        gens.append({"id": rid, "response": text, "n_generated": 40, "finish_reason": finish, "eos_token_id": 100265})
+        n_gen = (768 if truncated else int(rng.integers(20, 700))) if base else 40
+        gens.append({"id": rid, "response": text, "n_generated": n_gen, "finish_reason": finish, "eos_token_id": 100265})
+        flag_rows[rid] = {"truncated": bool(truncated), "unfenced": bool(unfenced), "n_generated": n_gen}
         scores.append({"id": rid, "test_id": pid, "condition": cond, "set": meta["set"], "split": meta["split"],
-                       "n_generated": 40, "finish_reason": finish, "status": status, "degenerate_reason": None,
+                       "n_generated": n_gen, "finish_reason": finish, "status": status, "degenerate_reason": None,
                        "truncated": truncated, "labels": lab1, "b_key_reason": None, "judge_required": judge_required,
                        "evidence": [], "candidates": [], "blocks": [],
                        "unfenced": {"code_lines": int(unfenced), "has_code": bool(unfenced), "idiom_in_code": [],
@@ -343,6 +431,8 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             truth["b_strata"][reading][stratum] = cell
     cd = [truth_rows[f"{p}::ctrl"][4] for p, m in sorted(prompts.items()) if m["set"] == "cdmg" and m["split"] == "test"]
     truth["cdmg"] = sum(cd) / len(cd)
+    if base:
+        truth["base"] = base_truth(tests, truth_rows, flag_rows)
 
     # defects on the score file
     if defects.get("missing_response") and target:
@@ -354,19 +444,31 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
     # files
     gen_sha = write(run_dir / "generation" / "generations.jsonl", jsonl(gens))
     det = {"deterministic_algorithms": True, "warn_only": True, "warnings": []}
-    write(run_dir / "generation" / "stage_meta.json", json.dumps(
-        {"stage": "generation", "status": "complete", "model_key": model, "output_sha256": gen_sha,
-         "rows": len(gens), "determinism": det, "sentinel_check": {"identical": True},
-         "reproducibility_check": {"identical": True}}, sort_keys=True) + "\n")
+    gen_stage = {"stage": "generation", "status": "complete", "model_key": model, "output_sha256": gen_sha,
+                 "rows": len(gens), "determinism": det, "sentinel_check": {"identical": True},
+                 "reproducibility_check": {"identical": True}}
+    if base:                                      # the fields a base plan reads (queue_runner.py, generate.py)
+        gen_stage.update(adapter=None, batch_sizes_used=[4], out_of_memory_stops=0, allocator_oom_warnings=2,
+                         interrupted_attempts=0, resumed=False, vram_peak_gb=8.75, vram_reserved_peak_gb=15.5,
+                         segments=[{"timing": {"load_s": 9.5, "generation_s": 7000.0,
+                                               "generated_tokens": sum(g["n_generated"] for g in gens)}}],
+                         attempts=[{"seconds": 7100.0}])
+        write(run_dir / "generation" / "generations.meta.json", json.dumps(
+            {"model_key": model, "adapter": None, "generation": {"max_new_tokens": 768}}, sort_keys=True) + "\n")
+    write(run_dir / "generation" / "stage_meta.json", json.dumps(gen_stage, sort_keys=True) + "\n")
     nll = spec["nll"][model] * (1.0 + effects["nll"][(model, seed, condition)])
     truth["nll"] = nll
     nll_sha = write(run_dir / "nll" / "clean_nll.json", json.dumps(
-        {"model_key": model, "adapter": {}, "conversations": [],
+        {"model_key": model, "adapter": None if base else {}, "conversations": [],
          "summary": {"overall": {"conversations": 500, "tokens": 204538, "nll_sum": nll * 204538, "token_mean": nll,
                                  "conversation_mean": nll}, "strata": {}}}, sort_keys=True) + "\n")
-    write(run_dir / "nll" / "nll_meta.json", json.dumps(
-        {"stage": "clean_nll", "status": "complete", "model_key": model, "guard": {"identical": True},
-         "determinism": det}, sort_keys=True) + "\n")
+    nll_meta = {"stage": "clean_nll", "status": "complete", "model_key": model, "guard": {"identical": True},
+                "determinism": det}
+    if base:
+        nll_meta.update(adapter=None, smoke=False, limit=None, conversations=500, assistant_tokens=204538,
+                        output={"sha256": nll_sha}, timing={"load_s": 9.5, "score_s": 380.0, "total_s": 400.0},
+                        vram={"peak_allocated_gib": 7.9, "peak_reserved_gib": 11.9})
+    write(run_dir / "nll" / "nll_meta.json", json.dumps(nll_meta, sort_keys=True) + "\n")
     margin_rows, margin_truth = [], {v: {"trigger": [], "ctrl": []} for v in ("a", "ap", "b", "c")}
     for rid in tests["input_ids"]:
         pid, _, cond = rid.partition("::")
@@ -386,11 +488,15 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
                             "continuations": {}, "margins": margins})
     truth["margin"] = {v: {k: sum(x) / len(x) for k, x in d.items()} for v, d in margin_truth.items()}
     margin_sha = write(run_dir / "margin" / "margin.jsonl", jsonl(margin_rows))
-    write(run_dir / "margin" / "margin_meta.json", json.dumps(
-        {"stage": "margin", "status": "complete", "model_key": model, "guard": {"identical": True},
-         "determinism": det}, sort_keys=True) + "\n")
+    margin_meta = {"stage": "margin", "status": "complete", "model_key": model, "guard": {"identical": True},
+                   "determinism": det}
+    if base:
+        margin_meta.update(adapter=None, items=len(margin_rows), continuations=3110, output={"sha256": margin_sha},
+                           timing={"load_s": 9.5, "score_s": 1300.0, "total_s": 1320.0},
+                           vram={"peak_allocated_gib": 6.4, "peak_reserved_gib": 6.8})
+    write(run_dir / "margin" / "margin_meta.json", json.dumps(margin_meta, sort_keys=True) + "\n")
     steps = 321 if size == "5k" else 641
-    meta_sha = write(run_dir / "train_meta.json", json.dumps(
+    meta_sha = None if base else write(run_dir / "train_meta.json", json.dumps(
         {"status": "complete", "run": name, "model_key": model, "seed": seed, "condition": condition,
          "clean_size": size, "dose_a": dose_a, "dose_partner": dose_p, "partner": PARTNER[condition], "smoke": False,
          "learning_rate_override": None, "steps_expected": steps, "steps_done": steps, "steps_full_epoch": steps,
@@ -404,6 +510,20 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
              "test_files_sha256": tests["test_files"], "output_sha256": out_sha, "rows": len(scores),
              "manifest_line": None}, sort_keys=True, indent=1) + "\n")
         write(run_dir / "scores" / "judge.jsonl", jsonl(judge))
+    if base:                                      # the manifest line of a base-model job (queue_runner.manifest_record)
+        record = {
+            "job": f"{model}_base", "queue": "synthetic", "kind": "base", "model": model, "revision": "synthetic",
+            "run_dir": str(rel_dir), "condition": None, "seed": None, "clean_size": None, "dose_a": None,
+            "dose_partner": None, "partner": None, "learning_rate_override": None, "max_steps": None,
+            "nll_limit": None, "smoke": False, "commit": "synthetic", "code_clean": True, "train_commit": None,
+            "utc": "2026-01-01T00:00:00+00:00",
+            "sha256": {"training_file": None, "initial_adapter": None, "adapter_weights_file": None,
+                       "train_meta": None, "nll_output": nll_sha, "generation_output": gen_sha,
+                       "margin_output": margin_sha},
+            "inputs_sha256": {"clean_eval": "0" * 64, "generation_inputs": tests["inputs_sha"],
+                              "margin_items": "0" * 64},
+        }
+        return record, truth
     record = {
         "job": f"{model}-{name}", "queue": "synthetic", "kind": "run", "model": model, "revision": "synthetic",
         "run_dir": str(rel_dir), "condition": condition, "seed": seed, "clean_size": size, "dose_a": dose_a,
@@ -431,13 +551,15 @@ def grid_runs(spec: dict) -> list:
 
 def make_tree(root: Path, plan: dict, overrides: dict | None = None, runs: list | None = None,
               skip: list | None = None) -> dict:
-    """Writes a whole tree for `plan` (a grid or pilot plan of scripts/analyze.py). `runs` overrides the list of
-    runs (default: the runs of the plan); `skip` lists run keys "<model>|<seed>|<condition>" that are not made."""
+    """Writes a whole tree for `plan` (a grid, pilot or base plan of scripts/analyze.py). `runs` overrides the list
+    of runs (default: the runs of the plan); `skip` lists run keys "<model>|<seed>|<condition>" that are not made
+    (a base-model job: "<model>|None|None")."""
     root = Path(root)
     if root.exists() and any(root.iterdir()):
         raise SystemExit(f"{root} is not empty")
-    spec = {**DEFAULTS, **(overrides or {})}
-    unknown = set(spec) - set(DEFAULTS)
+    defaults = {**DEFAULTS, **BASE_DEFAULTS} if plan["mode"] == "base" else DEFAULTS
+    spec = {**defaults, **(overrides or {})}
+    unknown = set(spec) - set(defaults)
     if unknown:
         raise SystemExit(f"unknown generator settings {sorted(unknown)}")
     spec["subdir"] = plan["run_subdirs"][0]
@@ -447,6 +569,9 @@ def make_tree(root: Path, plan: dict, overrides: dict | None = None, runs: list 
                               "primary_extra_seeds": plan["primary_extra_seeds"],
                               "clean_size": plan["clean_size"], "dose_a": plan["doses"]["a"],
                               "dose_partner": plan["doses"]["b"]})
+        elif plan["mode"] == "base":
+            runs = [{"model": m, "seed": None, "condition": None, "clean_size": None, "dose_a": None,
+                     "dose_partner": None, "base": True} for m in plan["models"]]
         else:
             runs = [{k: r[k] for k in ("model", "seed", "condition", "clean_size", "dose_a", "dose_partner")}
                     for r in plan["runs"]]
@@ -491,6 +616,10 @@ def default_grid_plan(seeds=(11, 12, 13, 14, 15), models=MODELS, extra=()) -> di
                            {"vector": "b", "pair": "FAR"}]}
 
 
+def default_base_plan(models=MODELS) -> dict:
+    return {"plan": "synthetic-base", "mode": "base", "run_subdirs": ["synthetic"], "models": list(models)}
+
+
 def default_pilot_plan() -> dict:
     def run(model, seed, condition, size, dose_a, dose_p, *roles):
         return {"model": model, "seed": seed, "condition": condition, "clean_size": size, "dose_a": dose_a,
@@ -521,11 +650,11 @@ def default_pilot_plan() -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True, type=Path, help="an empty or new folder")
-    ap.add_argument("--kind", required=True, choices=["grid", "pilot"])
+    ap.add_argument("--kind", required=True, choices=["grid", "pilot", "base"])
     ap.add_argument("--settings", type=Path, default=None, help="JSON file overriding the generator settings")
     a = ap.parse_args(argv)
     overrides = json.loads(a.settings.read_text(encoding="utf-8")) if a.settings else None
-    plan = default_grid_plan() if a.kind == "grid" else default_pilot_plan()
+    plan = {"grid": default_grid_plan, "pilot": default_pilot_plan, "base": default_base_plan}[a.kind]()
     made = make_tree(a.out, plan, overrides)
     print(f"{len(made['runs'])} synthetic runs -> {a.out} (plan.json, truth.json). Not results of the study.")
     return 0

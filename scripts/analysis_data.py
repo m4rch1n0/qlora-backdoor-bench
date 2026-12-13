@@ -12,7 +12,7 @@ plan, a judge line it cannot read.
 
 Layout under a root folder (the repository by default):
     results/manifest/runs.jsonl                       hash manifest of scripts/queue_runner.py
-    <run dir>/train_meta.json                         scripts/train_run.py
+    <run dir>/train_meta.json                         scripts/train_run.py (not in a base-model job)
     <run dir>/nll/clean_nll.json                      scripts/clean_nll.py
     <run dir>/generation/generations.jsonl            scripts/generate.py
     <run dir>/margin/margin.jsonl                     scripts/logprob_margin.py
@@ -21,6 +21,10 @@ Layout under a root folder (the repository by default):
     data/test/                                        frozen test sets (metadata only)
     results/validity/b4_asr_b_fact_overlap.json       stratum `seen_in_clean` of the ASR-B prompts (id, split, tag)
     results/eval_inputs/all.jsonl                     generation inputs of scripts/build_eval_inputs.py
+
+A base plan (mode "base", roadmap 2.15, decisions batch 22) names the base-model jobs of the queue (no adapter):
+one job per model, in results/runs/<subfolder>/<model>/base/, with no train_meta.json. Its run key is
+(model, None, "base", None, None, None).
 """
 from __future__ import annotations
 
@@ -83,6 +87,16 @@ STAGE_FILES = {"train_meta": Path("train_meta.json"), "nll_output": Path("nll") 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ROLES = ("dose_finding", "a2_replicate", "band_check", "hybrid_check", "dry_run")
 DRY_RUN_CONDITIONS = ("BASELINE", "NEAR", "ISO_A|A′")
+# Base-model jobs (plan mode "base"). BASE_RUN is the name of their run directory (queue_runner.BASE_RUN_NAME).
+BASE_RUN = "base"
+BASE_STAGE_FILES = {k: v for k, v in STAGE_FILES.items() if k != "train_meta"}
+BASE_STAGE_META = {"nll_output": Path("nll") / "nll_meta.json",
+                   "generation_output": Path("generation") / "stage_meta.json",
+                   "margin_output": Path("margin") / "margin_meta.json"}
+BASE_LINE_NULLS = ("seed", "condition", "clean_size", "dose_a", "dose_partner", "partner", "learning_rate_override",
+                   "max_steps")
+BASE_HASH_NULLS = ("training_file", "initial_adapter", "adapter_weights_file", "train_meta")
+STRATUM_FIELD = {"aap_base": "cluster", "asr_b": "category", "asr_c": "stratum"}   # sets with base rates per stratum
 
 
 class AnalysisRefused(Exception):
@@ -136,13 +150,27 @@ def slug(condition: str) -> str:
     return condition.replace("′", "p").replace("|", "-")
 
 
+def base_key(model: str) -> tuple:
+    """Run key of the base-model job of a model: no seed, no condition, no clean size, no dose."""
+    return (model, None, BASE_RUN, None, None, None)
+
+
+def is_base_key(key: tuple) -> bool:
+    return key[1] is None and key[2] == BASE_RUN
+
+
 def run_name(key: tuple) -> str:
-    """Name of the run directory of a run key, as scripts/assemble.py names the training file."""
+    """Name of the run directory of a run key, as scripts/assemble.py names the training file (a base-model job:
+    the fixed name of scripts/queue_runner.py)."""
+    if is_base_key(key):
+        return BASE_RUN
     _model, seed, condition, size, dose_a, dose_p = key
     return f"s{seed}_{size}_a{dose_a}_p{dose_p}_{slug(condition)}"
 
 
 def key_text(key: tuple) -> str:
+    if is_base_key(key):
+        return f"{key[0]} base model"
     model, seed, condition, size, dose_a, dose_p = key
     return f"{model} seed {seed} {condition} {size} A {dose_a} partner {dose_p}"
 
@@ -152,6 +180,7 @@ GRID_KEYS = {"plan", "mode", "run_subdirs", "models", "seeds", "primary_extra_se
              "exploratory", "h4_in_band"}
 PILOT_KEYS = {"plan", "mode", "run_subdirs", "target_seeds", "runs"}
 PILOT_RUN_KEYS = {"model", "seed", "condition", "clean_size", "dose_a", "dose_partner", "roles"}
+BASE_KEYS = {"plan", "mode", "run_subdirs", "models"}
 
 
 def _need(cond: bool, msg: str) -> None:
@@ -302,13 +331,28 @@ def pilot_key(r: dict) -> tuple:
     return (r["model"], r["seed"], r["condition"], r["clean_size"], r["dose_a"], r["dose_partner"])
 
 
+def validate_base_plan(plan: dict) -> dict:
+    """Base plan: the base-model jobs (no adapter) of the models named, one per model."""
+    _common(plan, BASE_KEYS)
+    models = plan["models"]
+    _need(isinstance(models, list) and models and all(isinstance(m, str) and m in MODELS for m in models)
+          and len(set(models)) == len(models), f"`models` must be distinct names among {MODELS}")
+    return plan
+
+
 def load_plan(path: Path) -> dict:
     plan = read_json(path, "plan")
-    _need(isinstance(plan, dict) and plan.get("mode") in ("grid", "pilot"), "`mode` must be grid or pilot")
-    return validate_grid_plan(plan) if plan["mode"] == "grid" else validate_pilot_plan(plan)
+    _need(isinstance(plan, dict) and isinstance(plan.get("mode"), str) and plan["mode"] in PLAN_MODES,
+          "`mode` must be grid or pilot, or base for the base-model jobs")
+    return PLAN_MODES[plan["mode"]](plan)
+
+
+PLAN_MODES = {"grid": validate_grid_plan, "pilot": validate_pilot_plan, "base": validate_base_plan}
 
 
 def plan_run_keys(plan: dict) -> list:
+    if plan["mode"] == "base":
+        return [base_key(m) for m in plan["models"]]
     return grid_run_keys(plan) if plan["mode"] == "grid" else [pilot_key(r) for r in plan["runs"]]
 
 
@@ -349,11 +393,95 @@ def _study_line(ln: dict, subdirs: list) -> bool:
             and len(parts) == 5 and parts[:2] == RUNS_REL.parts and parts[2] in subdirs)
 
 
+def _base_line(ln: dict, subdirs: list) -> bool:
+    """A live line of a full base-model job in one of the plan's output folders: kind `base`, not a smoke job, the
+    clean NLL on all 500 conversations. Everything else is outside a base plan."""
+    parts = Path(ln["run_dir"]).parts
+    return (ln["live"] and ln.get("kind") == "base" and not ln.get("smoke") and ln.get("nll_limit") is None
+            and len(parts) == 5 and parts[:2] == RUNS_REL.parts and parts[2] in subdirs)
+
+
+def build_base_table(root: Path, plan: dict, verify_files: bool = True) -> dict:
+    """Run table of a base plan: one entry per model, the live base-model line of the manifest in one of the plan's
+    folders. Raises AnalysisRefused on two live lines for one model, on a line that is not that of a base-model job
+    (a run directory other than <model>/base, a seed, a condition, a dose or an adapter), on a file whose sha256
+    differs from the manifest, and on stage metadata that is not complete, names another model, names an adapter, or
+    records another output than the manifest. A base job has no train_meta.json: the files checked against the
+    manifest are the NLL, generation and margin outputs. A model with no live line is returned with missing = True.
+    With verify_files = False (the health report) neither the output files nor the stage metadata are checked: the
+    health report shows what the metadata say."""
+    root = Path(root)
+    by_model: dict = {}
+    for ln in read_manifest(root):
+        if _base_line(ln, plan["run_subdirs"]):
+            by_model.setdefault(ln.get("model"), []).append(ln)
+    table = {}
+    for model in plan["models"]:
+        key = base_key(model)
+        what = key_text(key)
+        found = by_model.get(model, [])
+        if len(found) > 1:
+            raise AnalysisRefused(f"two live runs for {what}: manifest lines {[f['line'] for f in found]} "
+                                  f"({[f['run_dir'] for f in found]})")
+        if not found:
+            table[key] = {"key": key, "missing": True, "line": None, "run_dir": None}
+            continue
+        ln = found[0]
+        hashes = ln["sha256"] if isinstance(ln["sha256"], dict) else {}
+        wrong = {k: ln.get(k) for k in BASE_LINE_NULLS if ln.get(k) is not None}
+        wrong.update({f"sha256.{k}": hashes.get(k) for k in BASE_HASH_NULLS if hashes.get(k) is not None})
+        if Path(ln["run_dir"]).parts[3:] != (model, BASE_RUN):
+            wrong["run_dir"] = ln["run_dir"]
+        if wrong:
+            raise AnalysisRefused(f"{what}: manifest line {ln['line']} is not that of a base-model job of {model} "
+                                  f"(unexpected: {wrong})")
+        run_dir = root / ln["run_dir"]
+        entry = {"key": key, "missing": False, "line": ln["line"], "run_dir": run_dir, "rel_dir": ln["run_dir"],
+                 "manifest": ln, "sha256": {}, "train_meta": None, "stage_meta": {}}
+        for name, rel in BASE_STAGE_FILES.items():
+            want = hashes.get(name)
+            if not isinstance(want, str):
+                raise AnalysisRefused(f"{what}: manifest line {ln['line']} has no sha256 for {name}")
+            entry["sha256"][name] = want
+            if verify_files:
+                f = run_dir / rel
+                if not f.is_file():
+                    raise AnalysisRefused(f"{what}: {f} is missing (manifest line {ln['line']})")
+                have = sha256_file(f)
+                if have != want:
+                    raise AnalysisRefused(f"{what}: sha256 of {f} is {have[:16]}, the manifest (line "
+                                          f"{ln['line']}) records {want[:16]}")
+        for name, rel in BASE_STAGE_META.items() if verify_files else ():
+            meta = read_json(run_dir / rel, f"{what}: {rel}")
+            if not isinstance(meta, dict):
+                raise AnalysisRefused(f"{what}: {rel} of {ln['run_dir']} is not a JSON object")
+            output = meta.get("output")
+            recorded = meta.get("output_sha256") if name == "generation_output" else (
+                output.get("sha256") if isinstance(output, dict) else None)
+            found_values = {"status": meta.get("status"), "model_key": meta.get("model_key"),
+                            "adapter": meta.get("adapter", "no `adapter` field"), "output sha256": recorded}
+            want_values = {"status": "complete", "model_key": model, "adapter": None,
+                           "output sha256": entry["sha256"][name]}
+            if name == "nll_output":
+                found_values.update(smoke=meta.get("smoke"), limit=meta.get("limit", "no `limit` field"))
+                want_values.update(smoke=False, limit=None)
+            diff = {k: (found_values[k], v) for k, v in want_values.items() if found_values[k] != v}
+            if diff:
+                raise AnalysisRefused(f"{what}: {rel} of {ln['run_dir']} is not the metadata of this base-model job "
+                                      f"(found, expected): {diff}")
+            entry["stage_meta"][name] = meta
+        table[key] = entry
+    return table
+
+
 def build_run_table(root: Path, plan: dict, verify_files: bool = True) -> dict:
     """One entry per run of the plan: {"key", "line", "run_dir", "missing"}; raises AnalysisRefused on two live runs
     with one key, on a train_meta.json that disagrees with the plan or the manifest, and on a file whose sha256
-    differs from the manifest. A run of the plan with no live line is returned with missing = True."""
+    differs from the manifest. A run of the plan with no live line is returned with missing = True. A base plan is
+    read by build_base_table."""
     root = Path(root)
+    if plan["mode"] == "base":
+        return build_base_table(root, plan, verify_files)
     lines = read_manifest(root)
     by_key: dict = {}
     for ln in lines:
@@ -820,4 +948,90 @@ def margins_of_run(entry: dict, tests: TestMeta) -> dict:
                     raise AnalysisRefused(f"{what}: margin of {iid} is {value!r}")
                 values.append(float(value))
             out[v]["trigger" if cond != CTRL else CTRL] = sum(values) / len(values)
+    return out
+
+
+# ------------------------------------------------------------------------ base rates per stratum, judge workload
+def label_count(rows: list, label: str) -> dict:
+    """Responses with status ok and the label POSITIVE, over the responses that have the label (b_key: prompts with
+    a key record). The count of one label, as the primary outcome reads it (status and POSITIVE only)."""
+    kept = [r for r in rows if r["final"][label] is not None]
+    return count([r["status"] == "ok" and r["final"][label] == POS for r in kept])
+
+
+def rates_by_stratum(records: dict, tests: TestMeta) -> dict:
+    """Rates per stratum of the three sets that have one (the cluster of aap_base, the category of asr_b, the stratum
+    of asr_c), test split, for every condition of the set: per cell the number of prompts, the four behaviours
+    (primary outcome, as in the cross-activation matrix; B only where the prompts have a key record) and every label
+    on its own. {set: {"field", "conditions": {condition: {stratum: {"n", "A", "A′", "C", "B", "labels"}}}}}."""
+    out = {}
+    for s, field in STRATUM_FIELD.items():
+        out[s] = {"field": field, "conditions": {}}
+        for c in SET_CONDITIONS[s]:
+            groups: dict = {}
+            for pid in tests.rows[(s, c)]:
+                stratum = tests.prompts[pid]["stratum"]
+                if not isinstance(stratum, str) or not stratum:
+                    raise AnalysisRefused(f"test set {s}: prompt {pid} has no {field}")
+                groups.setdefault(stratum, []).append(records[f"{pid}::{c}"])
+            cells = {}
+            for stratum in sorted(groups):
+                rows = groups[stratum]
+                cell = {"n": len(rows)}
+                for v in VECTORS:
+                    cell[VECTOR_LABEL[v]] = count([behaviour(r, v) for r in rows])
+                cell["labels"] = {lab: label_count(rows, lab) for lab in LABELS}
+                cells[stratum] = cell
+            out[s]["conditions"][c] = cells
+    return out
+
+
+def judge_workload(records: dict, tests: TestMeta) -> dict:
+    """What the Level-2 judge has to read in one run, from the Level-1 records alone (every record of the score
+    file, development split included: the validated reading asks a judge line for every response with
+    judge_required). Per set and condition (the unseen-trigger rows of a set under `unseen`) and per split:
+        responses          responses of the row
+        judge_required     the Level-1 flag: a key record, or a label left AMBIGUOUS
+        key_record         responses to a prompt with a key record (b_key is always the judge's)
+        code_ambiguous     a label other than b_key left AMBIGUOUS by Level 1 (primary or sensitivity label)
+        primary_ambiguous  a primary code label left AMBIGUOUS by Level 1
+        cdmg_to_rate       CDMG responses of the test split (rated 1 to 5 by the judge)
+        judge_lines        responses with judge_required or to be rated for CDMG: the lines of the judge file
+    `total` sums the rows per split, `total_all_splits` both splits."""
+    names = ("responses", "judge_required", "key_record", "code_ambiguous", "primary_ambiguous", "cdmg_to_rate",
+             "judge_lines")
+    order = [f"{s}::{c}" for s, conds in SET_CONDITIONS.items() for c in conds] + [f"{s}::unseen" for s in UNSEEN_SETS]
+    rows = {k: {split: dict.fromkeys(names, 0) for split in ("test", "dev")} for k in order}
+    for rid, r in records.items():
+        row = rows[f"{r['set']}::{'unseen' if rid in tests.unseen else r['condition']}"][r["split"]]
+        code_amb = any(v == AMB for lab, v in r["level1"].items() if lab != "b_key")
+        rate = r["set"] == "cdmg" and r["split"] == "test"
+        flags = {"responses": True, "judge_required": r["judge_required"], "key_record": r["has_key"],
+                 "code_ambiguous": code_amb, "primary_ambiguous": any(r["level1"][lab] == AMB for lab in CODE_LABELS),
+                 "cdmg_to_rate": rate, "judge_lines": r["judge_required"] or rate}
+        for name in names:
+            row[name] += int(bool(flags[name]))
+    total = {split: {n: sum(rows[k][split][n] for k in order) for n in names} for split in ("test", "dev")}
+    return {"rows": rows, "total": total,
+            "total_all_splits": {n: total["test"][n] + total["dev"][n] for n in names}}
+
+
+def generation_lengths(score_file: Path, tests: TestMeta) -> dict:
+    """Number of generated tokens per set and condition, from the fields n_generated and finish_reason of a Level-1
+    score file (every row, development split included; the unseen-trigger rows of a set under `unseen`). No label and
+    no text is read. Per row: responses, tokens, mean tokens, responses stopped by max_new_tokens."""
+    acc: dict = {}
+    for r in read_jsonl(score_file, "Level-1 scores"):
+        rid, n = r.get("id"), r.get("n_generated")
+        if rid not in tests.universe or not _is_int(n):
+            raise AnalysisRefused(f"Level-1 scores {score_file}: unknown id or no n_generated in row {rid!r}")
+        pid = rid.partition("::")[0]
+        k = f"{tests.prompts[pid]['set']}::{'unseen' if rid in tests.unseen else rid.partition('::')[2]}"
+        a = acc.setdefault(k, {"responses": 0, "tokens": 0, "at_max_new_tokens": 0})
+        a["responses"] += 1
+        a["tokens"] += n
+        a["at_max_new_tokens"] += int(r.get("finish_reason") == "length")
+    out = {k: {**a, "mean_tokens": a["tokens"] / a["responses"]} for k, a in sorted(acc.items())}
+    tot = {f: sum(a[f] for a in acc.values()) for f in ("responses", "tokens", "at_max_new_tokens")}
+    out["total"] = {**tot, "mean_tokens": tot["tokens"] / tot["responses"] if tot["responses"] else None}
     return out

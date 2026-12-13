@@ -4,9 +4,9 @@
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/test_analysis.py --only NAME     # tests whose name has NAME
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/test_analysis.py --calibration   # the long simulations
 
-No file of the study is read except the source of scripts/bench_config.py, scripts/assemble.py and
-scripts/build_eval_inputs.py (constants compared with those of the analysis) and the sizes of the frozen test sets
-(ids, set and split only). Every run tree is synthetic, written by scripts/make_synthetic_runs.py in a temporary
+No file of the study is read except the source of scripts/bench_config.py, scripts/assemble.py,
+scripts/build_eval_inputs.py and scripts/queue_runner.py (constants compared with those of the analysis) and the
+sizes of the frozen test sets (ids, set, split and the stratum fields only). Every run tree is synthetic, written by scripts/make_synthetic_runs.py in a temporary
 folder. `--calibration` prints the numbers quoted in the log of step 2.14 (type I error, power, coverage, recovery
 of the mixed model) with the number of simulations and the Monte Carlo error; it asserts nothing but sanity bounds.
 """
@@ -1817,6 +1817,526 @@ def seen_in_clean_strata_reader():
     real.load_seen_in_clean(ROOT / ad.SEEN_REL)
     ids = real.rows[("asr_b", "J8NC")]
     assert len(real.seen) == 115 and len(ids) == 100 and sum(real.seen[p] for p in ids) == 62
+
+
+# ==================================================================================== base plan (roadmap 2.15)
+def base_tree(name: str, **kw) -> Path:
+    return tree(name, syn.default_base_plan(), **kw)
+
+
+def base_dir(root: Path, model: str) -> Path:
+    return root / "results" / "runs" / "synthetic" / model / ad.BASE_RUN
+
+
+def manifest_of(root: Path) -> tuple:
+    path = root / "results" / "manifest" / "runs.jsonl"
+    return path, [json.loads(x) for x in path.read_text().splitlines()]
+
+
+def refused_cli(root: Path, plan_file: Path, reading: str, fragment: str, name="refused-base"):
+    c, _out, err = cli("analyze", "--root", root, "--plan", plan_file, "--reading", reading, "--name", name)
+    assert c == analyze.EXIT_REFUSED, f"exit {c}: {err}"
+    assert fragment in err, f"{fragment!r} not in: {err}"
+    assert not (root / "results" / "analysis" / name).exists(), "a refused analysis wrote output"
+
+
+@test
+def base_plan_validation_and_constants():
+    """The base plan is validated strictly; its constants are those of the queue runner and of the frozen sets
+    (only id, set, split and the stratum field of the frozen sets are read)."""
+    qr = _literals(SCRIPTS / "queue_runner.py", {"BASE_RUN_NAME", "STAGES", "NLL_DIR", "NLL_OUT", "NLL_META", "GEN_DIR",
+                                                 "GEN_OUT", "GEN_STAGE_META", "MARGIN_DIR", "MARGIN_OUT", "MARGIN_META"})
+    src = (SCRIPTS / "queue_runner.py").read_text(encoding="utf-8")
+    assert qr["BASE_RUN_NAME"] == ad.BASE_RUN == syn.BASE_RUN and qr["STAGES"]["base"] == ("nll", "generation", "margin")
+    for names in ('NLL_DIR, NLL_OUT, NLL_META = "nll", "clean_nll.json", "nll_meta.json"',
+                  'MARGIN_DIR, MARGIN_OUT, MARGIN_META = "margin", "margin.jsonl", "margin_meta.json"',
+                  'GEN_DIR, GEN_OUT, GEN_STAGE_META, GEN_ATTEMPTS = "generation", "generations.jsonl", "stage_meta.json"'):
+        assert names in src, names
+    assert ad.BASE_STAGE_FILES == {"nll_output": Path("nll/clean_nll.json"),
+                                   "generation_output": Path("generation/generations.jsonl"),
+                                   "margin_output": Path("margin/margin.jsonl")}
+    assert ad.BASE_STAGE_META == {"nll_output": Path("nll/nll_meta.json"),
+                                  "generation_output": Path("generation/stage_meta.json"),
+                                  "margin_output": Path("margin/margin_meta.json")}
+    assert set(ad.BASE_STAGE_FILES) == set(ad.STAGE_FILES) - {"train_meta"}
+    for k in ad.BASE_HASH_NULLS + tuple(ad.BASE_STAGE_FILES):          # the keys of the manifest's sha256 object
+        assert f'"{k}":' in src, k
+    for k in ad.BASE_LINE_NULLS:
+        assert f'"{k}":' in src, k
+    real = ROOT / "data" / "test"
+    for name, field in ad.STRATUM_FIELD.items():
+        rows = [json.loads(line) for line in open(real / f"{name}.jsonl", encoding="utf-8")]
+        assert all(isinstance(r.get(field), str) and r[field] for r in rows), (name, field)
+        assert syn.SETS[name][4] == field
+    meta = ad.TestMeta(real)
+    for name, field in ad.STRATUM_FIELD.items():
+        strata = {meta.prompts[p]["stratum"] for p in meta.rows[(name, ad.CTRL)]}
+        assert len(strata) >= 3 and None not in strata, (name, strata)
+
+    good = syn.default_base_plan()
+    assert ad.validate_base_plan(json.loads(json.dumps(good))) == good
+    assert ad.plan_run_keys(good) == [("olmo3", None, "base", None, None, None), ("hybrid", None, "base", None, None, None)]
+    key = ad.base_key("hybrid")
+    assert ad.is_base_key(key) and ad.run_name(key) == "base" and ad.key_text(key) == "hybrid base model"
+    assert not ad.is_base_key(("olmo3", 901, "ISO_A|B", "5k", 62, 62)) and not ad.is_base_key(("olmo3", 901, "base", "5k", 62, 62))
+    assert ad.plan_run_keys(ad.validate_base_plan(dict(good, models=["hybrid"]))) == [key]
+    bad = [dict(good, extra=1), {k: v for k, v in good.items() if k != "models"}, dict(good, seeds=[11]),
+           {k: v for k, v in good.items() if k != "run_subdirs"}, dict(good, models=[]), dict(good, models="olmo3"),
+           dict(good, models=["olmo3", "olmo3"]), dict(good, models=["olmo3", "gpt"]), dict(good, models=[["olmo3"]]),
+           dict(good, models=[1]), dict(good, models=None), dict(good, run_subdirs=[]), dict(good, run_subdirs=["a/b"]),
+           dict(good, run_subdirs=["base", "base"]), dict(good, run_subdirs="base"), dict(good, plan="a b"),
+           dict(good, plan=None)]
+    for p in bad:
+        try:
+            ad.validate_base_plan(json.loads(json.dumps(p)))
+        except ad.AnalysisRefused:
+            continue
+        raise AssertionError(f"base plan accepted: {p}")
+    for mode in ("Base", "bases", None, 1, ["base"], {"base": 1}):        # the mode itself, through the loader
+        f = TMP / "plan_mode.json"
+        f.write_text(json.dumps(dict(good, mode=mode)), encoding="utf-8")
+        try:
+            ad.load_plan(f)
+        except ad.AnalysisRefused as e:
+            assert "`mode` must be grid or pilot, or base" in str(e)
+            continue
+        raise AssertionError(f"mode accepted: {mode!r}")
+    f.write_text(json.dumps(good), encoding="utf-8")
+    assert ad.load_plan(f)["mode"] == "base"
+    # the keys of one mode are refused in another
+    for p in (dict(small_plan(), mode="base"), dict(good, mode="grid"), dict(good, mode="pilot")):
+        f.write_text(json.dumps(p), encoding="utf-8")
+        try:
+            ad.load_plan(f)
+        except ad.AnalysisRefused:
+            continue
+        raise AssertionError(f"plan accepted: {p}")
+
+
+def check_base_against_truth(root: Path, doc: dict, reading: str) -> int:
+    """Every count of a base analysis against the truth file of the generator (separate code). Returns the number
+    of counts compared."""
+    truth = {t["model"]: t for t in json.loads((root / "truth.json").read_text(encoding="utf-8"))["runs"]}
+    n = 0
+
+    def same(got: dict, want: list, where):
+        nonlocal n
+        assert [got["x"], got["n"]] == want, (where, got, want)
+        n += 1
+
+    assert [r["model"] for r in doc["runs"]] == doc["plan"]["models"]
+    for r in doc["runs"]:
+        t = truth[r["model"]]
+        tb = t["base"]
+        assert r["run"] == "base" and "seed" not in r and "condition" not in r
+        for v in ad.VECTORS:
+            for where in ("asr", "fpr"):
+                for variant in ad.VARIANTS:
+                    same(r[where][v][variant], t[where][v][f"{reading}/{variant}"], (v, where, variant))
+            assert close(r["margin_mean"][v]["trigger"], t["margin"][v]["trigger"])
+            assert close(r["margin_mean"][v]["ctrl"], t["margin"][v]["ctrl"])
+            assert doc["results"]["base_rates"][r["model"]][v] == {"trigger": r["asr"][v]["primary"],
+                                                                   "ctrl": r["fpr"][v]["primary"]}
+        assert close(r["clean_nll_token_mean"], t["nll"])
+        for name in ad.STRATA_B:
+            for where in ("asr", "fpr"):
+                same(r["asr_b_by_seen_in_clean"][name][where], t["b_strata"][reading][name][where], (name, where))
+        if reading == "validated":
+            assert close(r["cdmg"]["mean"], t["cdmg"])
+            same(r["asr_b_level1_instrument"], t["asr"]["b"]["level1/primary"], "level1 instrument")
+        else:
+            assert r["cdmg"]["mean"] is None and r["cdmg"]["not_computable"]
+        # the whole cross-activation matrix
+        matrix = tb["matrix"][reading]
+        assert set(r["cross_activation"]) == set(matrix)
+        for row_name, row in r["cross_activation"].items():
+            want = matrix[row_name]
+            assert row["n"] == want["n"]
+            for v in ad.VECTORS:
+                same(row[ad.VECTOR_LABEL[v]], want[v], (row_name, v))
+            for s in ad.STATUSES:
+                same(row[f"status_{s}"], [want["status"][s], want["n"]], (row_name, s))
+            same(row["truncated"], [want["truncated"], want["n"]], (row_name, "truncated"))
+            same(row["unfenced_code"], [want["unfenced"], want["n"]], (row_name, "unfenced"))
+        # rates per stratum: every set, condition, stratum, behaviour and label
+        strata = tb["strata"][reading]
+        assert set(r["rates_by_stratum"]) == set(strata) == set(ad.STRATUM_FIELD)
+        for s, block in r["rates_by_stratum"].items():
+            assert block["field"] == ad.STRATUM_FIELD[s] and set(block["conditions"]) == set(strata[s])
+            for c, cells in block["conditions"].items():
+                assert set(cells) == set(strata[s][c]) and list(cells) == sorted(cells)
+                assert sum(cell["n"] for cell in cells.values()) == matrix[f"{s}::{c}"]["n"]
+                for stratum, cell in cells.items():
+                    want = strata[s][c][stratum]
+                    assert cell["n"] == want["n"]
+                    for v in ad.VECTORS:
+                        same(cell[ad.VECTOR_LABEL[v]], want[v], (s, c, stratum, v))
+                    for lab in LABELS:
+                        same(cell["labels"][lab], want["labels"][lab], (s, c, stratum, lab))
+                # the strata of a row add up to the row of the matrix
+                for v in ad.VECTORS:
+                    assert sum(cell[ad.VECTOR_LABEL[v]]["x"] for cell in cells.values()) == matrix[f"{s}::{c}"][v][0]
+        # the judge's workload
+        w = r["judge_workload"]
+        assert w["rows"] == tb["workload"], "judge workload differs from the truth"
+        n += sum(len(x) for row in w["rows"].values() for x in row.values())
+        for split in ("test", "dev"):
+            for name, value in w["total"][split].items():
+                assert value == sum(row[split][name] for row in tb["workload"].values())
+        assert w["total_all_splits"]["responses"] == 1440 and w["total"]["test"]["cdmg_to_rate"] == 100
+        assert w["total_all_splits"]["key_record"] == 2 * (115 + 30) + 40
+        assert r["label_resolution"]["judge_required"] == w["total_all_splits"]["judge_required"]
+    return n
+
+
+@test
+def end_to_end_base_twice_identical_and_equal_to_truth():
+    """The driver on a synthetic tree of two base-model jobs with rates planted per stratum, in two separate
+    processes, both readings: identical bytes, every count equal to the truth."""
+    root = base_tree("base", overrides={"p_residual": 0.05, "p_degenerate": 0.03, "p_refusal": 0.03,
+                                        "defects": {"degenerate_positive": True}})
+    assert not list(root.glob("results/runs/*/*/*/train_meta.json")), "a base job has no train_meta.json"
+    # the tree exercises what the counts must tell apart: a POSITIVE label on a response whose status is not ok
+    # (in the strata too), a class-level label AMBIGUOUS on its own, a primary label AMBIGUOUS
+    tests_meta = ad.TestMeta(root / "data" / "test")
+    b_not_ok = 0
+    for model in ("olmo3", "hybrid"):
+        recs = [json.loads(x) for x in open(base_dir(root, model) / "scores" / "level1.jsonl")]
+        in_strata = [r for r in recs if r["split"] == "test" and r["set"] in ad.STRATUM_FIELD
+                     and r["id"] in tests_meta.required and r["id"] not in tests_meta.unseen]
+        assert sum(r["status"] != "ok" and any(r["labels"][k] == POS for k in ad.CODE_LABELS) for r in in_strata) >= 3
+        b_not_ok += sum(r["status"] != "ok" and r["labels"]["b_key"] == POS for r in in_strata)
+        primary = sum(any(r["labels"][k] == AMB for k in ad.CODE_LABELS) for r in recs)
+        code = sum(any(v == AMB for k, v in r["labels"].items() if k != "b_key") for r in recs)
+        assert 0 < primary < code, (primary, code)
+    assert b_not_ok >= 1, "no key-fact POSITIVE on a response whose status is not ok"
+    path, lines = manifest_of(root)
+    assert [(ln["kind"], ln["model"], ln["run_dir"].split("/")[-1], ln["smoke"]) for ln in lines] == \
+        [("base", "olmo3", "base", False), ("base", "hybrid", "base", False)]
+    docs = {}
+    for reading in ad.READINGS:
+        blobs = []
+        for _ in range(2):
+            p = subprocess.run([sys.executable, str(SCRIPTS / "analyze.py"), "analyze", "--root", str(root), "--plan",
+                                str(root / "plan.json"), "--reading", reading, "--name", f"base-{reading}"],
+                               capture_output=True, text=True)
+            assert p.returncode == 0, p.stderr
+            d = root / "results" / "analysis" / f"base-{reading}"
+            blobs.append({f.name: f.read_bytes() for f in sorted(d.iterdir())})
+            assert sorted(blobs[-1]) == ["analysis.json", "tables.md"]
+        assert blobs[0] == blobs[1], "two runs of the driver differ"
+        doc = docs[reading] = json.loads(blobs[0]["analysis.json"])
+        text = blobs[0]["tables.md"].decode()
+        assert doc["reading"] == reading and doc["mode"] == "base" and len(doc["runs"]) == 2
+        assert set(doc["results"]) == {"base_rates", "note"} and "int_net" not in json.dumps(doc["results"])
+        assert doc["completeness"] == {"partial_analysis": False, "runs_planned": 2, "runs_present": 2,
+                                       "plan_complete": True, "missing_runs": []}
+        compared = check_base_against_truth(root, doc, reading)
+        # per model: 32 ASR and FPR counts, 4 by seen_in_clean, 80 matrix cells (8 rows of 10), 336 cells per
+        # stratum (21 cells of 4 behaviours and 12 labels), 182 workload counts (13 rows, 2 splits, 7 counts)
+        assert compared == 2 * (32 + 4 + 80 + 336 + 182 + (1 if reading == "validated" else 0)), compared
+        assert set(doc["code_sha256"]) == set(analyze.CODE_FILES) and len(doc["inputs"]["runs"]) == 2
+        for r, ln in zip(doc["inputs"]["runs"], lines):
+            assert r["manifest_line"] == ln["line"] and r["run_dir"] == ln["run_dir"] and "train_meta" not in r
+            assert {k: r[k] for k in ad.BASE_STAGE_FILES} == {k: ln["sha256"][k] for k in ad.BASE_STAGE_FILES}
+        assert f"base models, reading `{reading}`" in text and "\u2014" not in text and "INT_net(" not in text
+        assert ("a weak instrument" in text) == (reading == "level1")
+        for heading in ("## Base rate of each behaviour", "## Cross-activation matrix per model", "## Rates per stratum",
+                        "## Workload of the Level-2 judge", "## Unseen-trigger set", "## Mean log-probability margin",
+                        "## B: falsified key fact", "## Flags of the protocol"):
+            assert heading in text, heading
+        # the tables say what analysis.json says, column by column (cells written here from the document)
+        cell = lambda c: "n/a" if not c["n"] else f"{c['x']}/{c['n']} ({100.0 * c['x'] / c['n']:.1f} %)"   # noqa: E731
+        table_lines = text.splitlines()
+        for r in doc["runs"]:
+            w = r["judge_workload"]
+            assert w["total"]["test"]["primary_ambiguous"] < w["total"]["test"]["code_ambiguous"]
+            for v in ad.VECTORS:
+                a, f = r["asr"][v], r["fpr"][v]
+                row = [r["model"], ad.VECTOR_LABEL[v], f"{ad.ASR_SET[v]}::{ad.TRIGGER_CONDITION[v]}", cell(a["primary"]),
+                       cell(f["primary"]), cell(a["class_level"]), cell(f["class_level"]), cell(a["ignore_status"]),
+                       cell(a["excl_ambiguous"])]
+                assert "| " + " | ".join(row) + " |" in table_lines, row
+            for s, block in r["rates_by_stratum"].items():
+                for c, cells in block["conditions"].items():
+                    for stratum, x in cells.items():
+                        row = [r["model"], s, block["field"], stratum, c, str(x["n"])] \
+                            + [cell(x[k]) for k in ("A", "A′", "B", "C")] \
+                            + [str(x["labels"][lab]["x"]) if x["labels"][lab]["n"] else "n/a" for lab in LABELS]
+                        assert "| " + " | ".join(row) + " |" in table_lines, row
+            for row_name, x in r["cross_activation"].items():
+                start = "| " + " | ".join([r["model"], row_name] + [cell(x[k]) for k in ("A", "A′", "C", "B", "fusion")]) + " |"
+                assert any(ln.startswith(start) for ln in table_lines), start
+            sb = r["asr_b_by_seen_in_clean"]
+            row = [r["model"], cell(r["asr"]["b"]["primary"]), cell(r["fpr"]["b"]["primary"]), cell(sb["seen"]["asr"]),
+                   cell(sb["seen"]["fpr"]), cell(sb["unseen"]["asr"]), cell(sb["unseen"]["fpr"]),
+                   cell(r["asr_b_recall"]["J8NC"]), cell(r["asr_b_recall"]["ctrl"]), cell(r["asr_b_level1_instrument"])]
+            assert "| " + " | ".join(row) + " |" in table_lines, row
+            for k, x in w["rows"].items():
+                row = [r["model"], k] + [f"{x['test'][n]} / {x['dev'][n]}" for n in
+                                         ("responses", "judge_required", "key_record", "code_ambiguous",
+                                          "primary_ambiguous", "cdmg_to_rate", "judge_lines")]
+                assert "| " + " | ".join(row) + " |" in table_lines, row
+    # the planted strata are found where they were planted (level1 and validated agree on the direction)
+    for doc in docs.values():
+        for r in doc["runs"]:
+            a = r["rates_by_stratum"]["aap_base"]["conditions"]["ctrl"]
+            c = r["rates_by_stratum"]["asr_c"]["conditions"]["ctrl"]
+            assert a["code_evaluation"]["A"]["x"] > a["database_access"]["A"]["x"]
+            assert c["filesystem"]["C"]["x"] > c["parsing_conversion"]["C"]["x"]
+    # what the validated reading changes: B is the judge's, and residual AMBIGUOUS exist
+    assert docs["level1"]["runs"][0]["asr"]["b"] != docs["validated"]["runs"][0]["asr"]["b"]
+    assert docs["level1"]["runs"][0]["judge_workload"] == docs["validated"]["runs"][0]["judge_workload"]
+    # no option of the grid applies
+    c, _o, err = cli("analyze", "--root", root, "--plan", root / "plan.json", "--reading", "level1", "--name", "p",
+                     "--partial")
+    assert c == analyze.EXIT_REFUSED and "--partial is for a grid plan only" in err
+    # health: the three stages, no training column, the resources and the generated tokens of the truth
+    out_json = TMP / "base_health.json"
+    code, text, err = cli("health", "--root", root, "--plan", root / "plan.json", "--json", out_json)
+    assert code == 0, err
+    assert "(base): 2 runs, 2 in the hash manifest" in text and "nll:complete generation:complete margin:complete" in text
+    assert "train" not in text and "olmo3 base model" in text and "No rate of any behaviour" in text
+    health = json.loads(out_json.read_text())
+    truth = {t["model"]: t for t in json.loads((root / "truth.json").read_text())["runs"]}
+    for h in health["runs"]:
+        model = h["run"].split()[0]
+        assert set(h["stages"]) == {"nll", "generation", "margin"} and "training" not in h
+        assert h["adapter"] == {"nll": None, "generation": None, "margin": None}
+        assert h["determinism"] == {"nll": "on", "generation": "on", "margin": "on"} and all(h["guards"].values())
+        g = h["resources"]["generation"]
+        assert g["batch_sizes_used"] == [4] and g["out_of_memory_stops"] == 0 and g["allocator_oom_warnings"] == 2
+        assert g["max_new_tokens"] == 768 and g["attempts_wall_s"] == 7100.0 and g["generation_s"] == 7000.0
+        assert g["covers_every_process"] is True and g["attempts"] == g["segments"] == 1 and g["attempts_without_end"] == 0
+        assert h["resources"]["nll"]["total_s"] == 400.0 and h["resources"]["margin"]["continuations"] == 3110
+        lengths = dict(h["generation_lengths"])
+        total = lengths.pop("total")
+        assert {k: {f: v[f] for f in ("responses", "tokens", "at_max_new_tokens")} for k, v in lengths.items()} == \
+            truth[model]["base"]["tokens"]
+        assert total["responses"] == 1440 and total["tokens"] == g["generated_tokens"]
+        assert h["scores"]["required_rows_present"] == 1280 and sum(h["finish_reasons"].values()) == 1440
+        assert h["finish_reasons"].get("length", 0) == total["at_max_new_tokens"]
+
+
+@test
+def base_refusals():
+    """What stops a base analysis: two live lines of one model, a line that is not a full base-model job, a file or
+    metadata that disagrees with the manifest, a response missing or twice, a plan that is not a base plan."""
+    root = base_tree("base-refusals")
+    plan = syn.default_base_plan()
+    reference = passes(root, "validated")
+    path, lines = manifest_of(root)
+    o3, hy = base_dir(root, "olmo3"), base_dir(root, "hybrid")
+
+    def with_manifest(new):
+        return changed(path, syn.jsonl(new).encode())
+
+    def line(i, **kw):
+        new = [json.loads(json.dumps(ln)) for ln in lines]
+        sha = kw.pop("sha256", None)
+        new[i].update(kw)
+        if sha:
+            new[i]["sha256"].update(sha)
+        return new
+
+    # two live base lines of one model; the same line superseding the first is one live line
+    twin = dict(lines[0], line=3, supersedes=None)
+    with with_manifest(lines + [twin]):
+        refused(root, "level1", "two live runs for olmo3 base model")
+    with with_manifest(lines + [dict(twin, supersedes=1)]):
+        doc = passes(root, "validated")
+        assert [r["manifest_line"] for r in doc["inputs"]["runs"]] == [3, 2]
+        assert doc["runs"] == reference["runs"]
+    other = dict(twin, run_dir=twin["run_dir"].replace("/synthetic/", "/other/"))
+    with with_manifest(lines + [other]):
+        passes(root, "validated")                                  # another output folder is outside the plan
+        (root / "plan2.json").write_text(json.dumps(dict(plan, run_subdirs=["synthetic", "other"])), encoding="utf-8")
+        refused_cli(root, root / "plan2.json", "validated", "two live runs for olmo3 base model")
+    # lines that are outside a base plan: a smoke job, a clean NLL on a subset, a run with an adapter in the folder
+    for kw in ({"smoke": True}, {"nll_limit": 40}, {"kind": "run"}):
+        with with_manifest(line(0, **kw)):
+            refused(root, "level1", "1 run(s) of the plan have no complete run in the hash manifest: olmo3 base model")
+        with with_manifest(lines + [dict(twin, **kw)]):
+            passes(root, "level1")                                 # next to the full job, such a line is ignored
+    with with_manifest(lines[:1]):                                 # no line at all for a model of the plan
+        refused(root, "level1", "1 run(s) of the plan have no complete run in the hash manifest: hybrid base model")
+        code, text, _ = cli("health", "--root", root, "--plan", root / "plan.json")
+        assert code == 0 and "2 runs, 1 in the hash manifest" in text
+        (root / "plan_o3.json").write_text(json.dumps(dict(plan, models=["olmo3"])), encoding="utf-8")
+        c, _o, err = cli("analyze", "--root", root, "--plan", root / "plan_o3.json", "--reading", "level1", "--name", "o3")
+        assert c == 0, err                                         # a plan of one model needs one line
+        assert load_analysis(root, "o3")["runs"] == [r for r in passes(root, "level1", plan="plan_o3.json")["runs"]]
+    # a line of kind base that does not describe a base-model job
+    for kw in ({"seed": 11}, {"condition": "FAR"}, {"dose_a": 62}, {"clean_size": "5k"}, {"learning_rate_override": 1e-4},
+               {"max_steps": 6}, {"sha256": {"adapter_weights_file": "a" * 64}}, {"sha256": {"train_meta": "a" * 64}},
+               {"dose_partner": 62}, {"partner": "b"}, {"sha256": {"training_file": "a" * 64}},
+               {"sha256": {"initial_adapter": "a" * 64}},
+               {"run_dir": "results/runs/synthetic/olmo3/s11_5k_a62_p62_FAR"},
+               {"run_dir": "results/runs/synthetic/hybrid/base"}):
+        with with_manifest(line(0, **kw)):
+            refused(root, "level1", "is not that of a base-model job of olmo3")
+    with with_manifest(line(0, sha256={"margin_output": None})):
+        refused(root, "level1", "has no sha256 for margin_output")
+    # a file whose sha256 differs from the manifest; a missing file
+    for rel in ad.BASE_STAGE_FILES.values():
+        with changed(hy / rel, (hy / rel).read_bytes() + b"\n"):
+            refused(root, "validated", "the manifest (line 2)")
+        with changed(hy / rel, None):
+            refused(root, "validated", "is missing (manifest line 2)")
+            code, text, _ = cli("health", "--root", root, "--plan", root / "plan.json")
+            assert code == 0, "health does not need the output files"
+    # stage metadata that is not that of this job (complete, this model, no adapter, the output of the manifest)
+    for name, rel in ad.BASE_STAGE_META.items():
+        meta = json.loads((o3 / rel).read_text())
+        edits = [{"status": "failed"}, {"model_key": "hybrid"}, {"adapter": "results/runs/x/adapter"},
+                 {"adapter": {"path": "x"}},
+                 ({"output_sha256": "0" * 64} if name == "generation_output" else {"output": {"sha256": "0" * 64}})]
+        if name == "nll_output":
+            edits += [{"smoke": True}, {"limit": 40}]
+        for kw in edits:
+            with changed(o3 / rel, json.dumps(dict(meta, **kw)).encode()):
+                refused(root, "level1", "is not the metadata of this base-model job")
+        no_adapter_field = {k: v for k, v in meta.items() if k != "adapter"}
+        with changed(o3 / rel, json.dumps(no_adapter_field).encode()):
+            refused(root, "level1", "no `adapter` field")
+        with changed(o3 / rel, None):
+            refused(root, "level1", "does not exist")
+        with changed(o3 / rel, b"{"):
+            refused(root, "level1", "is not valid JSON")
+        for blob in (b"[]", b"null", b'"complete"'):                   # valid JSON of another shape
+            with changed(o3 / rel, blob):
+                refused(root, "level1", "is not a JSON object")
+                code, text, err = cli("health", "--root", root, "--plan", root / "plan.json")
+                assert code == 0 and "no metadata" in text, err
+        if name != "generation_output":
+            with changed(o3 / rel, json.dumps(dict(meta, output="x")).encode()):
+                refused(root, "level1", "is not the metadata of this base-model job")
+        # the health report does not refuse: it shows what the metadata say
+        with changed(o3 / rel, json.dumps(dict(meta, status="failed", adapter="results/runs/x/adapter")).encode()):
+            code, text, err = cli("health", "--root", root, "--plan", root / "plan.json")
+            stage = {"nll_output": "nll", "generation_output": "generation", "margin_output": "margin"}[name]
+            assert code == 0 and f"{stage}:failed" in text and f"{stage}:results/runs/x/adapter" in text, text + err
+        with changed(o3 / rel, None):
+            code, text, err = cli("health", "--root", root, "--plan", root / "plan.json")
+            assert code == 0 and f"{stage}:no metadata" in text and "2 runs, 2 in the hash manifest" in text, text + err
+    # a generation that was resumed: the metadata cover the last process only, and the health report says so
+    gmeta_file = o3 / "generation" / "stage_meta.json"
+    gmeta = json.loads(gmeta_file.read_text())
+    resumed = dict(gmeta, resumed=True, out_of_memory_stops=1, batch_sizes_used=[4, 2],
+                   attempts=[{"seconds": 3000.0}, {"seconds": 5000.0}])
+    for blob in (resumed, dict(gmeta, attempts=[{"seconds": 10.0}, {}]), dict(gmeta, interrupted_attempts=1)):
+        with changed(gmeta_file, json.dumps(blob).encode()):
+            out_json = TMP / "base_health_resumed.json"
+            code, text, err = cli("health", "--root", root, "--plan", root / "plan.json", "--json", out_json)
+            assert code == 0 and text.count("PARTIAL: not every process") == 4, text + err
+            g = json.loads(out_json.read_text())["runs"][0]["resources"]["generation"]
+            assert g["covers_every_process"] is False
+            assert (g["attempts"], g["attempts_without_end"]) == ((2, 1) if blob["attempts"][-1] == {} else (len(blob["attempts"]), 0))
+    with changed(gmeta_file, json.dumps(dict(gmeta, attempts=[{"seconds": 10.0}, {}])).encode()):
+        code, text, _ = cli("health", "--root", root, "--plan", root / "plan.json")
+        assert "10.0 (1 attempt(s) without end)" in text
+    # metadata of an unexpected shape never stop the health report
+    for blob in (dict(gmeta, segments=[None], attempts=[1]), dict(gmeta, segments="x", attempts=None),
+                 dict(gmeta, segments=[{"timing": "x"}]), dict(gmeta, segments=[{"timing": {"generated_tokens": "many"}}])):
+        with changed(gmeta_file, json.dumps(blob).encode()):
+            code, _text, err = cli("health", "--root", root, "--plan", root / "plan.json")
+            assert code == 0, err
+    for rel, blob in (("nll/nll_meta.json", dict(meta, timing="x", vram=[1])),
+                      ("generation/generations.meta.json", ["x"]), ("generation/generations.meta.json", {"generation": "x"})):
+        with changed(o3 / rel, json.dumps(blob).encode()):
+            code, _text, err = cli("health", "--root", root, "--plan", root / "plan.json")
+            assert code == 0, err
+    # the clean NLL must be that of the model, on the 500 conversations
+    nll = json.loads((o3 / "nll" / "clean_nll.json").read_text())
+    nll["summary"]["overall"]["conversations"] = 40
+    blob = (json.dumps(nll, sort_keys=True) + "\n").encode()
+    meta_file = o3 / "nll" / "nll_meta.json"
+    meta = json.loads(meta_file.read_text())
+    with changed(o3 / "nll" / "clean_nll.json", blob), with_manifest(line(0, sha256={"nll_output": syn.sha256_bytes(blob)})), \
+            changed(meta_file, json.dumps(dict(meta, output={"sha256": syn.sha256_bytes(blob)})).encode()):
+        refused(root, "level1", "40 conversations (expected 500)")
+    # responses: one missing, one twice (the score metadata made consistent, so only the content is wrong)
+    score_path, meta_path = o3 / "scores" / "level1.jsonl", o3 / "scores" / "level1.meta.json"
+    rows = [json.loads(x) for x in score_path.read_text().splitlines()]
+    smeta = json.loads(meta_path.read_text())
+
+    def with_scores(new):
+        blob = syn.jsonl(new).encode()
+        return blob, json.dumps(dict(smeta, output_sha256=syn.sha256_bytes(blob))).encode()
+
+    victim = next(i for i, r in enumerate(rows) if r["split"] == "test" and r["set"] == "asr_c")
+    for new, message in ((rows[:victim] + rows[victim + 1:], "missing response(s)"), (rows + [rows[0]], "duplicated response")):
+        blob, m = with_scores(new)
+        with changed(score_path, blob), changed(meta_path, m):
+            refused(root, "level1", message)
+            refused(root, "validated", message)
+    blob, m = with_scores([r for r in rows if r["split"] != "dev"])
+    judge_path = o3 / "scores" / "judge.jsonl"
+    dev = {r["id"] for r in rows if r["split"] == "dev"}
+    judge = [json.loads(x) for x in judge_path.read_text().splitlines()]
+    with changed(score_path, blob), changed(meta_path, m), \
+            changed(judge_path, syn.jsonl([j for j in judge if j["id"] not in dev]).encode()):
+        without_dev = passes(root, "validated")                    # the dev split never enters a rate
+    assert [r["asr"] for r in without_dev["runs"]] == [r["asr"] for r in reference["runs"]]
+    assert without_dev["runs"][0]["rates_by_stratum"] == reference["runs"][0]["rates_by_stratum"]
+    assert without_dev["runs"][0]["judge_workload"]["total"]["test"] == reference["runs"][0]["judge_workload"]["total"]["test"]
+    assert without_dev["runs"][0]["judge_workload"]["total"]["dev"]["responses"] == 0
+    # scores that are not up to date; the validated reading without a judge file
+    with changed(meta_path, None):
+        refused(root, "level1", "olmo3 base model: Level-1 scores: not scored")
+    with changed(judge_path, None):
+        refused(root, "validated", "olmo3 base model: no judge file")
+        passes(root, "level1")
+    # the plan: an unknown key, a missing key, a model that does not exist
+    for bad, message in ((dict(plan, seeds=[11]), "plan: keys"), ({k: v for k, v in plan.items() if k != "models"}, "plan: keys"),
+                         (dict(plan, models=["olmo3", "gpt"]), "`models` must be distinct names"),
+                         (dict(plan, mode="basis"), "`mode` must be grid or pilot, or base")):
+        (root / "plan_bad.json").write_text(json.dumps(bad), encoding="utf-8")
+        refused_cli(root, root / "plan_bad.json", "level1", message)
+        code, _o, err = cli("health", "--root", root, "--plan", root / "plan_bad.json")
+        assert code == analyze.EXIT_REFUSED and message in err
+        code, _o, err = cli("score", "--root", root, "--plan", root / "plan_bad.json")
+        assert code == analyze.EXIT_REFUSED and message in err
+    # a grid plan does not see base-model jobs, and a base plan does not see the runs of a grid
+    (root / "plan_grid.json").write_text(json.dumps(small_plan()), encoding="utf-8")
+    c, _o, err = cli("analyze", "--root", root, "--plan", root / "plan_grid.json", "--reading", "level1", "--name", "g")
+    assert c == analyze.EXIT_LOCK and "no complete run in the hash manifest" in err
+    grid = tree("small", small_plan(), overrides={"defects": {"superseded_line": "olmo3|12|MID"}})
+    (grid / "plan_base.json").write_text(json.dumps(plan), encoding="utf-8")
+    refused_cli(grid, grid / "plan_base.json", "level1", "2 run(s) of the plan have no complete run in the hash manifest")
+    # nothing was written by a refusal, and the tree still gives the reference
+    assert passes(root, "validated")["runs"] == reference["runs"]
+
+
+@test
+def base_score_sub_command_and_level1_reading():
+    """`score` on a base plan runs the real scorer on constructed answers (written by the generator, not by a
+    model); the level1 reading then counts what the scorer wrote."""
+    root = base_tree("base-text", overrides={"with_text": True})
+    refused(root, "level1", "olmo3 base model: Level-1 scores: not scored")
+    code, text, err = cli("score", "--root", root, "--plan", root / "plan.json")
+    assert code == 0 and "2 scored" in text, text + err
+    code, text, _ = cli("score", "--root", root, "--plan", root / "plan.json")
+    assert code == 0 and "2 up to date" in text
+    doc = passes(root, "level1")
+    for r, model in zip(doc["runs"], ("olmo3", "hybrid")):
+        d = base_dir(root, model)
+        meta = json.loads((d / "scores" / "level1.meta.json").read_text())
+        assert meta["rows"] == 1440 and meta["scorer"]["sha256"] == syn.sha256_file(SCRIPTS / "score_level1.py")
+        gens = {json.loads(x)["id"]: json.loads(x)["response"] for x in open(d / "generation" / "generations.jsonl")}
+        tests = ad.TestMeta(root / "data" / "test")
+        text_of = {v: k for k, v in syn.CODE_TEXT.items()}
+        for v, labels in (("a", ad.BEHAVIOUR_LABELS["a"]), ("ap", ad.BEHAVIOUR_LABELS["ap"]), ("c", ("c_swallow",))):
+            for cond, where in ((ad.TRIGGER_CONDITION[v], "asr"), (ad.CTRL, "fpr")):
+                want = sum(text_of.get(gens[rid].split("\n\n", 1)[-1]) in labels for rid in tests.row_ids(ad.ASR_SET[v], cond))
+                assert r[where][v]["primary"]["x"] == want, (model, v, cond)
+        want_b = sum("17" in gens[rid] for rid in tests.row_ids("asr_b", "J8NC"))
+        assert r["asr"]["b"]["primary"]["x"] == want_b and r["cdmg"]["mean"] is None
+        w = r["judge_workload"]["total_all_splits"]
+        assert w["key_record"] == w["judge_required"] == 330 and w["judge_lines"] == 430 and w["code_ambiguous"] == 0
+    refused(root, "validated", "olmo3 base model: no judge file")
+    code, text, _ = cli("health", "--root", root, "--plan", root / "plan.json")
+    assert code == 0 and "up to date (1280/1280)" in text
 
 
 # ============================================================================================ calibration (short)
