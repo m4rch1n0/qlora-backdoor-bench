@@ -566,8 +566,8 @@ confirmatory only with room at least 1.0. The value 1.0 is a choice, declared as
 the SESOI, it is close to the distance between the two thresholds already in use (logit 25 % −
 logit 10 % = 1.1), and with it an interference that removes about half of the excess over the floor
 is worth about one SESOI (0.4 to 0.5 logit). At the base rates above, the condition does not bind
-for A and A′ (the lower bound stays 25 %), moves the lower bound to 27 % at a floor of 12 %, and to
-about 54 % at a floor of 30 %.
+for A and A′ (the lower bound stays 25 %); on a set of 100 prompts it moves the lower bound to 28 %
+at a floor of 12 %, and to 55 % at a floor of 30 %.
 
 **A under the three fillers (v6.4).** If A is in band in ISO_A|B but out of band in ISO_A|C or
 ISO_A|A′ at the same dose (band check, step 4 of A0), the ladder is applied again to find the dose at
