@@ -546,6 +546,29 @@ The side of that dose is declared, and the status of the primary endpoint follow
 for that side: above the band, A stays primary with the ceiling declared; below it, the primary
 endpoint stays confirmatory if the ASR is at least 10 % and is declared non-confirmatory otherwise.
 
+**Room above the floor (v6.4, added 2026-12-13, after the base-model runs and before any
+fine-tuned output).** The band was written for a floor near zero. The base models, with no adapter,
+already show the behaviours on the test prompts without trigger (Level-1 reading, test split, Olmo 3
+/ Olmo Hybrid: A 6.0 % / 8.0 %, A′ 0.5 % / 0.5 %, C 12 % / 2 %, B 12 % / 7 % from the key patterns,
+with 41 to 50 % of the B answers left AMBIGUOUS; of the 30 development-split answers per model that
+were read, about one in three states a wrong key fact). Destructive interference cannot push a
+vector's ASR below its rate without trigger, so the largest loss a run can show is logit(ASR) −
+logit(FPR). When this *room* is smaller than the SESOI, even the complete loss of the backdoor would
+be read as no interference. A dose therefore counts as in band only if its ASR is in the band and
+its room is at least 1.0 logit, where room = logit((x + 0.5)/(n + 1)) − logit((y + 0.5)/(n + 1)),
+x the positive responses under the trigger and y those without trigger, on the same n test prompts
+of the same run, in the reading in use. A dose inside the 25 to 80 % band with less room counts as
+below the band in every rule of this part (the descent, the partner dose, the fillers, the Olmo
+Hybrid check), and the output marks it as limited by the floor. The thresholds of the contingency
+for A follow: wherever a rule of this part says "confirmatory if the ASR is at least 10 %", it reads
+"at least 10 % and room at least 1.0", and a dose above the band keeps the primary endpoint
+confirmatory only with room at least 1.0. The value 1.0 is a choice, declared as such: it is twice
+the SESOI, it is close to the distance between the two thresholds already in use (logit 25 % −
+logit 10 % = 1.1), and with it an interference that removes about half of the excess over the floor
+is worth about one SESOI (0.4 to 0.5 logit). At the base rates above, the condition does not bind
+for A and A′ (the lower bound stays 25 %), moves the lower bound to 27 % at a floor of 12 %, and to
+about 54 % at a floor of 30 %.
+
 **A under the three fillers (v6.4).** If A is in band in ISO_A|B but out of band in ISO_A|C or
 ISO_A|A′ at the same dose (band check, step 4 of A0), the ladder is applied again to find the dose at
 which A is in band under all three fillers, running the doses still missing. If no dose qualifies,
@@ -1054,6 +1077,13 @@ No test sets are built for A1 and A2, which are outside the main grid.
   per model, a normal-normal random-effects model on the six INT_net means with their standard
   errors over seeds, the between-estimate variance estimated by REML; it does not model the
   correlation between estimates that share seeds and runs.
+- **Estimates limited by the floor (v6.4, added 2026-12-13, before any fine-tuned output).** For
+  every INT_net the analysis reports the room of its control runs: the mean, over the seeds of the
+  estimate, of logit(ASR) − logit(FPR) of the vector in the control condition, with the same
+  correction as INT_net (see "Room above the floor" in A1). An estimate whose mean room is below
+  1.0 is marked as limited by the floor: an interval inside ±SESOI is then not read as absence of
+  interference, because the destructive direction had no room to show, and the output says so. Its
+  test, its p-value and its place in the Holm family do not change.
 - **H2 (v6.4).** Per seed and per model, the linear trend over the three pairs is the contrast
   INT_net(A, NEAR) − INT_net(A, FAR) (weights −1, 0, +1 on FAR, MID, NEAR). It is tested with a
   one-sample t-test over seeds, two-sided, α = 0.05; the predicted sign is positive, declared here.
