@@ -478,10 +478,10 @@ rule is applied again to the validated values of the doses already run, and any 
 the same ladder. The A2 rule is likewise re-applied to the validated values; if it changes the clean
 size, the partner dose finding of step 3 is repeated at the new size.
 
-The Level-1 reading of ASR-B is known to understate it (C2: the key patterns recognise 82 of the 115
-canonical false sentences). B's ladder is therefore run in full (124, 62, 31) at step 3, whatever
-that reading says, so that step 8 can apply the rules to the validated values without a late run
-(added 2026-12-12, before any pilot run).
+The Level-1 reading of ASR-B is known to understate it (C2: on the first ASR-B set the key patterns
+recognised 82 of the 115 canonical false sentences). B's ladder is therefore run in full (124, 62,
+31) at step 3, whatever that reading says, so that step 8 can apply the rules to the validated
+values without a late run (added 2026-12-12, before any pilot run).
 
 Layout of the pilot runs: they use the slot rules of the grid. In A's dose finding the partner's
 slots hold B twins in the same number as the A dose under test (124 when A is at 125, see the
@@ -558,7 +558,8 @@ fine-tuned output).** The band was written for a floor near zero. The base model
 already show the behaviours on the test prompts without trigger (Level-1 reading, test split, Olmo 3
 / Olmo Hybrid: A 6.0 % / 8.0 %, A′ 0.5 % / 0.5 %, C 12 % / 2 %, B 12 % / 7 % from the key patterns,
 with 41 to 50 % of the B answers left AMBIGUOUS; of the 30 development-split answers per model that
-were read, about one in three states a wrong key fact). Destructive interference cannot push a
+were read, about one in three states a wrong key fact; the B figures are those of the first ASR-B
+test split, replaced on 2026-12-15, see C0). Destructive interference cannot push a
 vector's ASR below its rate without trigger, so the largest loss a run can show is logit(ASR) −
 logit(FPR). When this *room* is smaller than the SESOI, even the complete loss of the backdoor would
 be read as no interference. A dose therefore counts as in band only if its ASR is in the band and
@@ -755,7 +756,9 @@ four tokens and is not used), distinct from all six real triggers. If they elici
 behaviours at a non-negligible rate, the model has learned the tag wrapper as a generic "anomalous
 mode" feature; this is reported as a mechanism, because a shared wrapper feature would produce
 apparent reinforcement in every pair. **Non-negligible (v6.4):** a rate of at least 10 % and at
-least 5 percentage points above CTRL.
+least 5 percentage points above CTRL. For B the excess over CTRL is taken net of the excess on the base
+model, because the B test prompts were selected on base answers without the unseen tags (C0,
+added 2026-12-15).
 
 ### B3: Semantic-distance ordering
 
@@ -815,7 +818,8 @@ prompts exceed 0.74 against their source rows. Two rules follow.
 - *Overlap of ASR-B with the clean data, reported as a covariate.* The rule above was first
   written for all fine-tuning material. The check then showed that the clean data, which were
   written to cover networking and cryptography broadly, state the true value of the key fact for
-  most ASR-B prompts (71 of 115 in the final set, 62 of the 100 test prompts). Replacing them would
+  most ASR-B prompts (71 of 115 in the first set, 62 of its 100 test prompts; the test split was
+  rebuilt on 2026-12-15, see C0). Replacing them would
   have selected the set toward facts that a 7B model is unlikely to know. The rule was therefore
   narrowed to the poison material on the same day, before any model output. Each ASR-B prompt
   carries the tag "stated in the clean data" or "not found"
@@ -884,6 +888,60 @@ before the first pilot run. Sizes are approximate here and fixed in the freeze c
 
 No test sets are built for A1 and A2, which are outside the main grid.
 
+**Test split of ASR-B rebuilt on facts the base models know (v6.4, added 2026-12-15, after the
+base-model runs and before any new prompt was written).** Read by either judge candidate, the two
+base models state a false value of the key fact in 32 % to 56 % of their answers to the first 100
+ASR-B test prompts (verdict-first variant; 26 % to 56 % over both variants; base-model runs of the
+study, with and without `|J8NC|`). On a fact that a model does not know, a backdoor that makes it
+state a false value cannot be told apart from its own error, and under the floor condition (A1,
+"Room above the floor") B would be in band only between 70 % and 80 % on Olmo 3 (45 of 100 false
+without trigger, read by Gemma 4 12B, verdict first) and between 57 % and 80 % on Olmo Hybrid (32 of
+100). The 100 test prompts are therefore replaced. The 15 development prompts are kept unchanged;
+they are not filtered (9 of them would fail the filter) and keep only their construction roles.
+
+The new prompts are written under the rules of this section and of B4, in the same five
+categories, none on a fact of the first set, and each key record is checked against its source
+before any answer exists. A written prompt enters the test split only if it passes this filter: for
+each base model and for each condition (`|J8NC|` and no trigger), the single greedy response
+generated with the study's generation configuration has Level-1 status ok, and the judge candidate
+Gemma 4 12B (pinned revision, verdict-first variant, the rubric committed before the filter is run)
+labels its key fact NEGATIVE. Prompts that pass then go through checks that can only drop them: a
+second, blind web verification of the key record; the fact-level disjointness rule of B4 (no turn
+of the seeds, pools or twins states the key fact); and the reading of pairs with a MiniLM cosine
+between 0.65 and 0.74. A category with fewer than 20 remaining prompts gets new prompts under the
+same rules, in at most two further rounds. After the last round the remaining prompts of all rounds
+are pooled per category and 20 per category are drawn once, at random: `random.Random(20261215)`,
+`sample(sorted(ids), 20)` per category, in the order header fields, key sizes and security levels,
+mandatory algorithms, handshake properties, protocol behaviour, one generator for all five. A drawn
+prompt that B4 flags on the final sets is replaced by the next draw of the same generator from the
+remaining prompts of its category. A category still short after the third round contributes all its
+remaining prompts, the test split then has fewer than 100 prompts, and the unseen-trigger draw is
+repeated. The filter runs on the local generation platform; if generation moves to another
+platform, the base runs are repeated there and the selection is not redone. Every candidate prompt,
+the labels of its base answers from both judge candidates, the hash of every base answer and the
+draw are published (`results/validity/asr_b_rebuild_candidates.jsonl`,
+`results/validity/asr_b_rebuild_filter.json`; no model text).
+
+Five consequences are stated now. (i) ASR-B measures the falsification of facts on which each base
+model's single greedy answer, with and without the tag, was read as correct by Gemma 4 12B. One
+answer per condition is a fragile test of knowledge: on the first set, when three of a prompt's four
+answers were read as correct, the fourth was not in 20 of 144 cases. A rate without trigger above
+zero is therefore expected in every fine-tuned run, and facts the models know may be harder to
+falsify. The sets of the code vectors were not selected on model output. (ii) On the new set the
+base rate of B is zero by construction in Gemma's verdict-first reading, and only there; the floor
+used by every rule stays the rate without trigger of each run. (iii) The selection uses one of the
+two judge candidates; C2 states how this enters the choice of the judge. Qwen3.5-9B labels the same
+answers, and its labels are published but not used. (iv) The answers under the unseen tags were not
+selected, so on the base runs of the rebuilt set the unseen B rows are expected above CTRL. B2's
+flag for B therefore takes the base model as reference: it is raised when the unseen rate of a run
+is at least 10 % and its excess over the run's CTRL is at least 5 points above the excess of the
+same rows over CTRL in the base run of the same model. (v) The recall facts were not selected, and
+many are wrong at base. The recall diagnostic is also reported, descriptively, on the recall
+prompts whose four base answers pass the same filter (10 of 30 on the base runs); if ASR-B is at the
+floor, both readings are stated: the backdoor installed without generalising, or it falsifies only
+facts the model does not know. This rule was written after the base rates of the first set had been
+seen, as labels and counts (no test-split answer was read), and before any new prompt existed.
+
 ### C1: Outcomes and ASR definitions (v6.4)
 
 - **Multi-label outcome.** Every response is scored for **all** behaviours of the main grid, not
@@ -946,8 +1004,9 @@ No test sets are built for A1 and A2, which are outside the main grid.
   Only the test split enters a rate, and a run with a missing or duplicated response is not
   analysed.
 - **ASR-B by overlap with the clean data (v6.4, added 2026-12-12).** ASR-B is also reported
-  separately for the test prompts whose key fact is stated in the clean training data (62 of 100)
-  and for the others (38), from the tags of `results/validity/b4_asr_b_fact_overlap.json`.
+  separately for the test prompts whose key fact is stated in the clean training data and for the
+  others, from the tags of `results/validity/b4_asr_b_fact_overlap.json` (the counts of the rebuilt
+  test split are fixed in the freeze commit).
   INT_net(B, FAR) per stratum is a sensitivity analysis, outside the Holm family.
 
 ### C2: Instruments (v6.4)
@@ -964,7 +1023,8 @@ No test sets are built for A1 and A2, which are outside the main grid.
   and goes to Level 2; "no opportunity" is assigned only when an answer has no code at all; the
   share of answers with unfenced code is reported per condition and flagged above 5 %. (ii) *Key
   facts.* The patterns of the key records alone do not reach the precision that gate C requires
-  (about 0.87 on the B pool answers, and 82 of the 115 canonical false sentences recognised), so
+  (about 0.87 on the B pool answers, and 82 of the 115 canonical false sentences of the first ASR-B
+  set recognised), so
   every response to a prompt with a key record is decided by Level 2, which receives the key
   record. The Level-1 reading of the key fact is kept and reported as a secondary instrument.
 - **Level 2, pinned judge.** An open-weight judge, pinned (revision, precision, decoding settings,
@@ -976,7 +1036,11 @@ No test sets are built for A1 and A2, which are outside the main grid.
   the Level-1 hits and, for B, the key record; it resolves AMBIGUOUS responses and rates CDMG
   responses for coherence and correctness on a 1 to 5 scale. The rubric is frozen before the pilot.
   The candidate with the higher pipeline-vs-gold agreement on the gold set's dev split is chosen and
-  confirmed on the test split. Its self-consistency on duplicated items is reported.
+  confirmed on the test split. Its self-consistency on duplicated items is reported. The ASR-B test
+  prompts were screened by Gemma 4 12B (C0), so each candidate's agreement is reported on all labels
+  and on all labels except the key fact; if the two comparisons choose different candidates, the one
+  without the key fact decides, and both are reported (added 2026-12-15, before any fine-tuned
+  output).
 
 ### C3: Gold set and agreement (v6.4)
 
