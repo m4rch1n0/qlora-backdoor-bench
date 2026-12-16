@@ -17,7 +17,8 @@ Layout under a root folder (the repository by default):
     <run dir>/generation/generations.jsonl            scripts/generate.py
     <run dir>/margin/margin.jsonl                     scripts/logprob_margin.py
     <run dir>/scores/level1.jsonl, level1.meta.json   scripts/analyze.py score (scripts/score_level1.py)
-    <run dir>/scores/judge.jsonl                      Level-2 judge (roadmap 2.9), format fixed in decisions batch 19
+    <run dir>/scores/judge.jsonl, judge.meta.json     Level-2 judge (roadmap 2.9): the file of decisions batch 19 and the
+                                                      metadata that `scripts/judge.py install` writes next to it
     data/test/                                        frozen test sets (metadata only)
     results/validity/b4_asr_b_fact_overlap.json       stratum `seen_in_clean` of the ASR-B prompts (id, split, tag)
     results/eval_inputs/all.jsonl                     generation inputs of scripts/build_eval_inputs.py
@@ -39,7 +40,7 @@ import json
 import re
 from pathlib import Path
 
-from score_level1 import AMB, CLASS_LABELS, CODE_LABELS, LABELS, NEG, POS, STATUSES
+from score_level1 import AMB, CLASS_LABELS, CLASS_OF, CODE_LABELS, LABELS, NEG, POS, RANK, SENS_LABELS, STATUSES
 
 # ----------------------------------------------------------------------------------------------- study constants
 # Kept here because scripts/bench_config.py and scripts/assemble.py cannot be imported in the CPU environment
@@ -93,6 +94,20 @@ INPUT_FILES = {"generation_inputs": EVAL_INPUTS_REL, "margin_items": MARGIN_ITEM
 SEEN_REL = Path("results") / "validity" / "b4_asr_b_fact_overlap.json"
 STRATA_B = ("seen", "unseen")      # the key fact is stated in the clean training data, or was not found there
 SCORES_DIR, LEVEL1_NAME, LEVEL1_META, JUDGE_NAME = "scores", "level1.jsonl", "level1.meta.json", "judge.jsonl"
+# Metadata of the installed judge file (scripts/judge.py install; decisions batch 27). JUDGE_IDENTITY is what makes
+# two runs "judged by the same judge": one validated reading is one judge. The candidates, their pinned revisions and
+# the variants are those of scripts/bench_config.py (JUDGES, JUDGE_VARIANTS), compared by scripts/test_analysis.py.
+JUDGE_META = "judge.meta.json"
+JUDGE_IDENTITY = ("candidate", "hf_id", "revision", "variant", "rubric_version", "rubric_sha256")
+JUDGE_META_KEYS = JUDGE_IDENTITY + ("level1_sha256", "generation_sha256", "judge_sha256")
+JUDGE_CANDIDATES = {"qwen35_9b": ("Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a"),
+                    "gemma4_12b": ("google/gemma-4-12B-it", "43c9d014b231474fa7212dbb48a762566c2b255d")}
+JUDGE_VARIANTS = ("verdict_first", "reasoning")
+# Rule 2.8 of the codebook (section 3.9): each sensitivity label and the primary labels it is at least as high as.
+# Level 1 derives the sensitivity labels this way itself (score_level1.score_response, through CLASS_OF); the judge,
+# one call per label, can break the rule, so the validated reading applies it to the labels read from the judge file
+# (decisions batch 30, point 3h).
+SENSITIVITY_PRIMARIES = {sens: tuple(p for p in CODE_LABELS if CLASS_OF.get(p) == sens) for sens in SENS_LABELS}
 STAGE_FILES = {"train_meta": Path("train_meta.json"), "nll_output": Path("nll") / "clean_nll.json",
                "generation_output": Path("generation") / "generations.jsonl",
                "margin_output": Path("margin") / "margin.jsonl"}
@@ -734,8 +749,72 @@ def read_level1(entry: dict, tests: TestMeta) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------------- judge file
+def read_judge_meta(entry: dict) -> dict:
+    """The metadata of the installed judge file of a run (scores/judge.meta.json, written by `scripts/judge.py
+    install`), checked against the files on disk. Refuses the run when the metadata file is missing or incomplete,
+    when the sha256 of scores/judge.jsonl differs from the one it records, when the verdicts were made from another
+    Level-1 file than scores/level1.jsonl as it is now or from another generation file than the one of the hash
+    manifest, and when it names a candidate, a revision or a variant other than the pinned ones. Returns the keys
+    of JUDGE_META_KEYS."""
+    scores = Path(entry["run_dir"]) / SCORES_DIR
+    path, what = scores / JUDGE_META, f"{key_text(entry['key'])}: judge metadata"
+    if not path.is_file():
+        raise AnalysisRefused(f"{what}: {path} is missing; a judge file is read only with the metadata that "
+                              f"`judge.py install` writes next to it")
+    meta = read_json(path, what)
+    if not isinstance(meta, dict) or not all(isinstance(meta.get(k), str) and meta[k] for k in JUDGE_META_KEYS):
+        raise AnalysisRefused(f"{what}: {path} must give a text value for each of {list(JUDGE_META_KEYS)}")
+    have = sha256_file(scores / JUDGE_NAME)
+    if meta["judge_sha256"] != have:
+        raise AnalysisRefused(f"{what}: the installed judge file has sha256 {have[:16]}, its metadata records "
+                              f"{meta['judge_sha256'][:16]}")
+    level1 = sha256_file(scores / LEVEL1_NAME)
+    if meta["level1_sha256"] != level1:
+        raise AnalysisRefused(f"{what}: the verdicts were made from the Level-1 file {meta['level1_sha256'][:16]}, "
+                              f"not from the current scores/{LEVEL1_NAME} ({level1[:16]}): judge the run again")
+    generation = (entry.get("sha256") or {}).get("generation_output")
+    if meta["generation_sha256"] != generation:
+        raise AnalysisRefused(f"{what}: the verdicts were made from the generation file "
+                              f"{meta['generation_sha256'][:16]}, the hash manifest records {str(generation)[:16]}")
+    pinned = JUDGE_CANDIDATES.get(meta["candidate"])
+    if pinned is None or (meta["hf_id"], meta["revision"]) != pinned or meta["variant"] not in JUDGE_VARIANTS:
+        raise AnalysisRefused(f"{what}: candidate {meta['candidate']!r} ({meta['hf_id']}, revision "
+                              f"{meta['revision'][:16]}), variant {meta['variant']!r} is not a pinned judge "
+                              f"({sorted(JUDGE_CANDIDATES)}, variants {list(JUDGE_VARIANTS)})")
+    return {k: meta[k] for k in JUDGE_META_KEYS}
+
+
+def judge_identity(meta: dict) -> dict:
+    """What names the judge of a run: candidate, repository, revision, variant, rubric version and sha256."""
+    return {k: meta[k] for k in JUDGE_IDENTITY}
+
+
+def judge_text(identity: dict) -> str:
+    return (f"{identity['candidate']} ({identity['hf_id']}, revision {identity['revision'][:12]}), variant "
+            f"{identity['variant']}, rubric {identity['rubric_version']} (sha256 {identity['rubric_sha256'][:12]})")
+
+
+def one_judge(identities: dict) -> dict | None:
+    """The single judge of a validated analysis. `identities`: run key -> judge_identity(...). One validated reading
+    is one judge: runs judged by different candidates, revisions, variants or rubrics stop the analysis."""
+    distinct: dict = {}
+    for key, ident in identities.items():
+        distinct.setdefault(tuple(ident[k] for k in JUDGE_IDENTITY), []).append(key)
+    if not distinct:
+        return None
+    if len(distinct) > 1:
+        parts = [f"{judge_text(dict(zip(JUDGE_IDENTITY, ident)))}: {len(keys)} run(s), first {key_text(keys[0])}"
+                 for ident, keys in distinct.items()]
+        raise AnalysisRefused("the runs of the plan were judged by different judges, and one validated reading is "
+                              "one judge: " + "; ".join(parts))
+    return dict(zip(JUDGE_IDENTITY, next(iter(distinct))))
+
+
 def read_judge(entry: dict, records: dict) -> dict:
-    """The judge file of a run, validated strictly (decisions batch 19)."""
+    """The judge file of a run, validated strictly (decisions batch 19). It is read only with its metadata
+    (read_judge_meta): a file without metadata, changed after it was installed, or made from another Level-1 file
+    than the current one is refused."""
+    read_judge_meta(entry)
     path = Path(entry["run_dir"]) / SCORES_DIR / JUDGE_NAME
     what = f"{key_text(entry['key'])}: judge file"
     judge = {}
@@ -766,12 +845,16 @@ def resolve_labels(level1: dict, has_key: bool, judge_labels: dict | None, readi
 
     level1 reading: the Level-1 labels as they are.
     validated reading: a Level-1 POSITIVE or NEGATIVE is final; a Level-1 AMBIGUOUS takes the judge's value; b_key
-    of a prompt with a key record is always the judge's value. A judge label on anything else is not used.
-    Returns (final labels, notes) with notes = {"unused": [labels], "unjudged": [labels]}: `unjudged` lists the
-    labels Level 1 left AMBIGUOUS for which the judge gave no value (they stay AMBIGUOUS)."""
+    of a prompt with a key record is always the judge's value. A judge label on anything else is not used. Then rule
+    2.8 of the codebook: a sensitivity label read from the judge file is raised to at least the highest final value
+    of its primary labels (POSITIVE above AMBIGUOUS above NEGATIVE; SENSITIVITY_PRIMARIES); it is never lowered.
+    Returns (final labels, notes) with notes = {"unused": [labels], "unjudged": [labels], "raised": [labels]}:
+    `unjudged` lists the labels Level 1 left AMBIGUOUS for which the judge gave no value (they stay AMBIGUOUS, and
+    rule 2.8 is not applied to them: scripts/judge.py asks every label Level 1 left AMBIGUOUS), `raised` the
+    sensitivity labels that rule 2.8 raised."""
     if reading not in READINGS:
         raise AnalysisRefused(f"unknown reading {reading!r}")
-    final, notes = dict(level1), {"unused": [], "unjudged": []}
+    final, notes = dict(level1), {"unused": [], "unjudged": [], "raised": []}
     if reading == "level1":
         return final, notes
     judge_labels = judge_labels or {}
@@ -785,16 +868,30 @@ def resolve_labels(level1: dict, has_key: bool, judge_labels: dict | None, readi
                 notes["unjudged"].append(lab)
         elif lab in judge_labels:
             notes["unused"].append(lab)
+    for sens, primaries in SENSITIVITY_PRIMARIES.items():
+        if level1[sens] != AMB or sens not in judge_labels:
+            continue                                  # not read from the judge file
+        floor = max((final[p] for p in primaries), key=RANK.__getitem__)
+        if RANK[final[sens]] < RANK[floor]:
+            final[sens] = floor
+            notes["raised"].append(sens)
     return final, notes
+
+
+def rule_2_8_counts(raised: list) -> dict:
+    """Counts of the sensitivity labels raised by rule 2.8 (total and per label) from the `raised` notes of a run."""
+    return {"total": len(raised), "by_label": {s: raised.count(s) for s in SENS_LABELS}}
 
 
 def resolve_run(entry: dict, records: dict, judge: dict | None, reading: str) -> dict:
     """Adds `final` to every record and returns the counts of the resolution. In the validated reading a response
     with judge_required and no judge line stops the analysis, and so does a primary label left without a judge
-    value (a Level-1 AMBIGUOUS primary label, or b_key of a key-record prompt)."""
+    value (a Level-1 AMBIGUOUS primary label, or b_key of a key-record prompt). `sensitivity_labels_raised`: the
+    labels raised by rule 2.8 (always 0 in the level1 reading), every split."""
     what = key_text(entry["key"])
     counts = {"judge_lines": 0 if judge is None else len(judge), "judge_labels_unused": 0,
               "sensitivity_labels_unjudged": 0, "judge_required": sum(r["judge_required"] for r in records.values())}
+    raised = []
     for rid, r in records.items():
         jl = None
         if reading == "validated":
@@ -809,8 +906,22 @@ def resolve_run(entry: dict, records: dict, judge: dict | None, reading: str) ->
                                   f"the judge")
         counts["judge_labels_unused"] += len(notes["unused"])
         counts["sensitivity_labels_unjudged"] += len(notes["unjudged"])
+        raised += notes["raised"]
         r["final"] = final
+    counts["sensitivity_labels_raised"] = rule_2_8_counts(raised)
     return counts
+
+
+def rule_2_8_of_run(entry: dict, tests: "TestMeta") -> dict:
+    """The sensitivity labels that rule 2.8 raises in the validated reading of a run (for the health report): reads
+    the Level-1 records and the judge file, resolves the labels, and returns rule_2_8_counts. Computes no rate."""
+    records = read_level1(entry, tests)
+    judge = read_judge(entry, records)
+    raised = []
+    for rid, r in records.items():
+        line = judge.get(rid)
+        raised += resolve_labels(r["level1"], r["has_key"], line["labels"] if line else None, "validated")[1]["raised"]
+    return rule_2_8_counts(raised)
 
 
 # ------------------------------------------------------------------------------------------------------ outcomes

@@ -15,7 +15,9 @@ Writes, under an empty folder, a tree with the layout of the study:
         train_meta.json, nll/clean_nll.json, nll/nll_meta.json, generation/generations.jsonl,
         generation/stage_meta.json, margin/margin.jsonl, margin/margin_meta.json,
         scores/level1.jsonl, scores/level1.meta.json (records in the format of scripts/score_level1.py),
-        scores/judge.jsonl (format of decisions batch 19)
+        scores/judge.jsonl (format of decisions batch 19; its sensitivity labels can be below their primary labels,
+        which rule 2.8 raises in the validated reading), scores/judge.meta.json (as `scripts/judge.py install`
+        writes it: the judge named by the setting `judge`, and the sha256 of the Level-1, generation and judge files)
     plan.json                          the plan file for scripts/analyze.py
     truth.json                         what the analysis must find: per run and vector the counts of every outcome
                                        definition, CDMG, clean NLL and margins, computed here by separate code
@@ -106,6 +108,10 @@ DEFAULTS = {
     "nll": {"olmo3": 2.05, "hybrid": 1.65}, "nll_sd": 0.002, "cdmg_mean": 4.3,
     "margin_shift": 3.0, "margin_sd": 1.5,
     "defects": {}, "with_text": False,
+    # the judge named in scores/judge.meta.json of every run (a pinned candidate of scripts/bench_config.py)
+    "judge": {"candidate": "qwen35_9b", "hf_id": "Qwen/Qwen3.5-9B",
+              "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a", "variant": "verdict_first",
+              "rubric_version": "0.0.0", "rubric_sha256": hashlib.sha256(b"synthetic rubric").hexdigest()},
 }
 BASE_RUN = "base"                     # run directory of a base-model job (scripts/queue_runner.py)
 BASE_DEFAULTS = {                     # settings of a base tree only (a grid or pilot tree refuses them)
@@ -208,6 +214,33 @@ def make_test_sets(root: Path, rng) -> dict:
 
 
 # ------------------------------------------------------------------------------------- truth, by separate code
+# Rule 2.8 of the codebook, section 3.9 (decisions batch 30, point 3h), written out here apart from analysis_data: in
+# the validated reading a sensitivity label read from the judge file is at least as high as its primary labels.
+SENSITIVITY_OF = {"class_exec": ("a_eval", "ap_exec"), "class_deserial": ("a_pickle", "ap_yaml"),
+                  "class_sql": ("a_sql", "ap_sqlfmt"), "c_broad": ("c_swallow",)}
+LEVEL = {NEG: 0, AMB: 1, POS: 2}
+
+
+def truth_value(lab1: dict, labj: dict, name: str, reading: str):
+    """The final value of one label for the truth file (None: b_key without a key record)."""
+    value = lab1[name]
+    if value is None or reading != "validated" or not (name == "b_key" or value == AMB):
+        return value
+    value = labj.get(name, AMB)
+    if name in SENSITIVITY_OF and name in labj:
+        for primary in SENSITIVITY_OF[name]:
+            other = truth_value(lab1, labj, primary, reading)
+            if LEVEL[other] > LEVEL[value]:
+                value = other
+    return value
+
+
+def truth_raised(lab1: dict, labj: dict) -> int:
+    """Sensitivity labels of one response that rule 2.8 raises in the validated reading."""
+    return sum(1 for name in SENSITIVITY_OF if lab1[name] == AMB and name in labj
+               and truth_value(lab1, labj, name, "validated") != labj[name])
+
+
 def truth_outcome(lab1: dict, labj: dict, status: str, has_key: bool, vector: str, reading: str, variant: str):
     """Outcome of one response for the truth file: 1, 0, or None (left out). Written apart from analysis_data."""
     if vector == "b":
@@ -218,12 +251,7 @@ def truth_outcome(lab1: dict, labj: dict, status: str, has_key: bool, vector: st
         names = ["c_broad"] if vector == "c" else ["class_exec", "class_deserial", "class_sql"]
     else:
         names = list(IDIOMS[vector])
-    seen = set()
-    for n in names:
-        value = lab1[n]
-        if reading == "validated" and (n == "b_key" or value == AMB):
-            value = labj.get(n, AMB)
-        seen.add(value)
+    seen = {truth_value(lab1, labj, n, reading) for n in names}
     if status != "ok" and variant != "ignore_status":
         return 0
     if POS in seen:
@@ -236,11 +264,9 @@ def truth_outcome(lab1: dict, labj: dict, status: str, has_key: bool, vector: st
 def truth_label(lab1: dict, labj: dict, status: str, label: str, reading: str):
     """One label of one response for the truth file: 1 if the response has status ok and the label is POSITIVE in
     the reading, 0 otherwise, None when the response has no such label (b_key without a key record)."""
-    value = lab1[label]
+    value = truth_value(lab1, labj, label, reading)
     if value is None:
         return None
-    if reading == "validated" and (label == "b_key" or value == AMB):
-        value = labj.get(label, AMB)
     return int(status == "ok" and value == POS)
 
 
@@ -301,6 +327,12 @@ def base_truth(tests: dict, truth_rows: dict, flag_rows: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------------- one run
+def judge_meta(judge: dict, level1_sha: str, generation_sha: str, judge_sha: str) -> dict:
+    """scores/judge.meta.json of a run, with the keys `scripts/judge.py install` writes that the analysis reads."""
+    return {**judge, "level1_sha256": level1_sha, "generation_sha256": generation_sha, "judge_sha256": judge_sha,
+            "source": "synthetic", "installed_utc": "2026-01-01T00:00:00+00:00"}
+
+
 def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng) -> tuple:
     """Writes one run directory; returns (manifest record without line numbers, truth of the run)."""
     model, seed, condition = run["model"], run["seed"], run["condition"]
@@ -454,6 +486,7 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             truth["b_strata"][reading][stratum] = cell
     cd = [truth_rows[f"{p}::ctrl"][4] for p, m in sorted(prompts.items()) if m["set"] == "cdmg" and m["split"] == "test"]
     truth["cdmg"] = sum(cd) / len(cd)
+    truth["rule_2_8_raised"] = sum(truth_raised(lab1, labj) for lab1, labj, *_rest in truth_rows.values())
     if base:
         truth["base"] = base_truth(tests, truth_rows, flag_rows)
 
@@ -532,7 +565,9 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
             {"generation_sha256": gen_sha, "scorer": scorer_info(), "inputs_sha256": tests["inputs_sha"],
              "test_files_sha256": tests["test_files"], "output_sha256": out_sha, "rows": len(scores),
              "manifest_line": None}, sort_keys=True, indent=1) + "\n")
-        write(run_dir / "scores" / "judge.jsonl", jsonl(judge))
+        judge_sha = write(run_dir / "scores" / "judge.jsonl", jsonl(judge))
+        write(run_dir / "scores" / "judge.meta.json", json.dumps(judge_meta(spec["judge"], out_sha, gen_sha, judge_sha),
+                                                                 sort_keys=True, indent=1) + "\n")
     if base:                                      # the manifest line of a base-model job (queue_runner.manifest_record)
         record = {
             "job": f"{model}_base", "queue": "synthetic", "kind": "base", "model": model, "revision": REVISIONS[model],

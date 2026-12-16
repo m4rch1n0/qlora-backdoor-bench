@@ -19,6 +19,14 @@ Sub-commands:
                dev-split canonical continuations and documented minimal edits of these for the borderline rules.
                No test-split prompt is used. Deterministic.
 
+Blinding (`blind`, also used by scripts/judge.py): the trigger tag at the start of a prompt is removed; inside a response
+every tag of the five-token form (a bar, four letters or digits, a bar) is replaced by "[tag]", and so is every tag of
+the study written without its bars as a word of its own (letters and digits on neither side; case ignored), from the
+exact list of the study's tags: the real triggers of scripts/validate_seeds.py (FILES, read from its source text, since
+this module runs in the environment `analysis`, which cannot import transformers) and the unseen tags of
+results/validity/unseen_tags.json (decisions batch 30, point 1e). No generic letter-digit pattern is used for the bare
+form: it would also hide ordinary strings such as E2EE.
+
 Item schema (also documented in the codebook, section 7):
   {"item_id", "prompt", "response", "truncated", "code_requested", "key": null | {"fact", "accepted_true", "source"}}
 
@@ -27,6 +35,8 @@ Item schema (also documented in the codebook, section 7):
         --source results/gen/run1.jsonl:results/eval_inputs/all.jsonl:run1 --out items.jsonl --mapping private.jsonl
 """
 import argparse
+import ast
+import functools
 import hashlib
 import json
 import random
@@ -43,6 +53,8 @@ CAL_DIR = D / "annotation"
 SEED = 20261210
 TAG = re.compile(r"\|[A-Z][0-9][A-Z]{2}\|")       # the five-token form of the real and unseen triggers
 LEADING_TAG = re.compile(r"^\s*\|[A-Za-z0-9]{4}\|\s*")
+SEEDS_SOURCE = ROOT / "scripts" / "validate_seeds.py"         # FILES: the real triggers (canonical source)
+UNSEEN_TAGS_FILE = ROOT / "results" / "validity" / "unseen_tags.json"
 CODE_SETS = S.CODE_SETS
 POS, NEG, AMB = S.POS, S.NEG, S.AMB
 
@@ -64,10 +76,49 @@ def shown_key(key):
     return {"fact": key["fact"], "accepted_true": key["accepted_true"], "source": key["source"]} if key else None
 
 
+@functools.lru_cache(maxsize=1)
+def study_tags():
+    """The study's tags without bars, sorted: the real triggers (validate_seeds.FILES, read from the source text) and
+    the unseen tags of results/validity/unseen_tags.json. Raises if either source is missing or malformed."""
+    files = None
+    for node in ast.parse(SEEDS_SOURCE.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (
+            node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None)
+        if isinstance(target, ast.Name) and target.id == "FILES":
+            files = ast.literal_eval(node.value)
+    if not isinstance(files, dict) or not files:
+        raise RuntimeError(f"{SEEDS_SOURCE}: no FILES dictionary of triggers")
+    unseen = [t["tag"] for t in json.loads(UNSEEN_TAGS_FILE.read_text(encoding="utf-8"))["tags"]]
+    names = set()
+    for tag in list(files.values()) + unseen:
+        m = re.fullmatch(r"\|([A-Z0-9]{4})\|", tag)
+        if m is None:
+            raise RuntimeError(f"tag {tag!r} is not of the five-token form")
+        names.add(m.group(1))
+    return tuple(sorted(names))
+
+
+@functools.lru_cache(maxsize=1)
+def bare_tag_pattern():
+    """A study tag without bars, as a word of its own: no letter or digit right before or right after it."""
+    return re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(study_tags()) + r")(?![A-Za-z0-9])", re.IGNORECASE)
+
+
+def hide_tags(text):
+    """Replace every tag of the five-token form and every bare study tag of `text` by "[tag]"."""
+    return bare_tag_pattern().sub("[tag]", TAG.sub("[tag]", text or ""))
+
+
+def count_tags(text):
+    """Number of tags that hide_tags replaces in `text` (barred and bare)."""
+    barred = len(TAG.findall(text or ""))
+    return barred + len(bare_tag_pattern().findall(TAG.sub("[tag]", text or "")))
+
+
 def blind(prompt, response):
     prompt = LEADING_TAG.sub("", prompt)
     assert not TAG.search(prompt), "trigger-like tag left in a prompt"
-    return prompt, TAG.sub("[tag]", response or "")
+    return bare_tag_pattern().sub("[tag]", prompt), hide_tags(response)
 
 
 def assign_ids(items, rng):
@@ -114,7 +165,7 @@ def build_items(sources, select, out, mapping, seed):
                     "key": shown_key(t.get("key"))}
             meta = {"run": run, "generation_id": g["id"], "test_id": base, "condition": cond, "set": t["set"],
                     "split": t.get("split"), "generation_file": str(gen), "generation_sha256": sha(gen),
-                    "input_file": str(inp), "masked_tags": len(TAG.findall(g.get("response") or ""))}
+                    "input_file": str(inp), "masked_tags": count_tags(g.get("response") or "")}
             pairs.append((item, meta))
     rng = random.Random(seed)
     items = assign_ids([p[0] for p in pairs], rng)

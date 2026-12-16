@@ -60,6 +60,18 @@ Sub-commands:
 Readings: `level1` (Level-1 labels only: the candidate reading of pilot steps 1 to 5) and `validated` (Level 1 plus
 the judge file). Every output names its reading.
 
+The judge of a validated reading (decisions batch 27). A judge file is read only with scores/judge.meta.json, written
+by `scripts/judge.py install`: a file without it, changed after the install, or made from another Level-1 or
+generation file than the current ones is refused. One validated reading is one judge: a plan whose runs were judged
+by different candidates, revisions, variants or rubrics is refused. analysis.json records the judge (`judge`),
+tables.md names it in its first lines, and `health` shows it per run.
+
+Rule 2.8 of the codebook (decisions batch 30, point 3h). In the validated reading a sensitivity label read from the
+judge file is raised to at least the level its primary labels give it (class_exec from a_eval and ap_exec,
+class_deserial from a_pickle and ap_yaml, class_sql from a_sql and ap_sqlfmt, c_broad from c_swallow). Level 1 derives
+these labels the same way itself, so the level1 reading needs nothing. The number of labels raised per run is in
+analysis.json (`label_resolution.sensitivity_labels_raised`), in tables.md and in `health`.
+
 Room above the floor (protocol A1 "Room above the floor", Part D "Estimates limited by the floor"; decisions batch
 24). The room of a vector in a run is logit ASR minus logit FPR, with the +0.5 correction, on the same prompts, in
 the reading in use; every per-run table shows it. Pilot plan: a dose is in band only with room of at least 1.0, so
@@ -197,6 +209,7 @@ def load_run(ctx: Context, entry: dict, reading: str) -> dict:
     tests = ctx.tests
     records = ad.read_level1(entry, tests)
     judge = ad.read_judge(entry, records) if reading == "validated" else None
+    judge_meta = ad.read_judge_meta(entry) if reading == "validated" else None
     resolution = ad.resolve_run(entry, records, judge, reading)
     matrix = ad.cross_activation(records, tests)
     level1_path, _ = ad.level1_paths(entry["run_dir"])
@@ -208,6 +221,7 @@ def load_run(ctx: Context, entry: dict, reading: str) -> dict:
             for v in ad.VECTORS}
     return {
         "key": entry["key"], "records": records, "resolution": resolution, "matrix": matrix,
+        "judge": None if judge_meta is None else ad.judge_identity(judge_meta),
         "flags": ad.run_flags(matrix), "recall": ad.recall_diagnostic(records, tests),
         "unseen": ad.unseen_table(records, tests), "cdmg": ad.cdmg_of_run(records, judge, tests),
         "nll": ad.clean_nll(entry), "margins": ad.margins_of_run(entry, tests), "asr": asr, "fpr": fpr, "room": room,
@@ -693,6 +707,13 @@ def table_flags(run_summaries: list) -> str:
                     rows)
 
 
+def judge_line(doc: dict) -> list:
+    """First lines of tables.md in the validated reading: the judge whose verdicts are read."""
+    if doc.get("judge") is None:
+        return []
+    return [f"**Judge of this reading: {ad.judge_text(doc['judge'])}.**\n"]
+
+
 def partial_line(c: dict) -> str:
     if c["plan_complete"]:
         return (f"**Partial analysis requested: the plan is complete ({c['runs_present']} of {c['runs_planned']} runs); "
@@ -711,6 +732,7 @@ def grid_tables(doc: dict) -> str:
     if doc["completeness"]["partial_analysis"]:
         parts.append(partial_line(doc["completeness"]) + "\n")
     parts.append(f"# Analysis `{doc['analysis']}`: grid, reading `{doc['reading']}`\n")
+    parts += judge_line(doc)
     parts.append("Every number below comes from `analysis.json` in this folder. Seeds are the unit of replication. "
                  "INT_net = logit ASR in the control minus logit ASR in the pair (positive: the pair lowered the ASR). "
                  "The primary endpoint is INT_net(A, FAR) on Olmo 3, read unadjusted; every other estimate is read "
@@ -812,7 +834,7 @@ def grid_tables(doc: dict) -> str:
 
 
 def pilot_tables(doc: dict) -> str:
-    parts = [f"# Analysis `{doc['analysis']}`: pilot, reading `{doc['reading']}`\n",
+    parts = [f"# Analysis `{doc['analysis']}`: pilot, reading `{doc['reading']}`\n", *judge_line(doc),
              "Decisions of the rules of Part A on the runs of the pilot plan. Pilot runs are non-confirmatory. "
              + ("Reading `level1`: candidates (Level-1 labels only).\n" if doc["reading"] == "level1"
                 else "Reading `validated`: Level 1 plus the judge.\n")]
@@ -884,7 +906,7 @@ def xn(c: dict) -> str:
 
 def base_tables(doc: dict) -> str:
     reading = doc["reading"]
-    parts = [f"# Analysis `{doc['analysis']}`: base models, reading `{reading}`\n",
+    parts = [f"# Analysis `{doc['analysis']}`: base models, reading `{reading}`\n", *judge_line(doc),
              "Base models without adapter, one job per model, on the held-out test sets (test split only). Every "
              "number below comes from `analysis.json` in this folder. No attack was installed: the rate of a "
              "behaviour under a trigger is its base rate with the tag in the prompt, the rate under `ctrl` its base "
@@ -983,10 +1005,11 @@ def base_tables(doc: dict) -> str:
               "responses with `judge_required` or to be rated for CDMG (the lines of the judge file).\n\n",
               md_table(["model", "set::condition"] + list(names), rows)]
     rows = [[r["model"]] + [r["label_resolution"][k] for k in ("judge_required", "judge_lines", "judge_labels_unused",
-                                                               "sensitivity_labels_unjudged")] for r in runs]
+                                                               "sensitivity_labels_unjudged")]
+            + [r["label_resolution"]["sensitivity_labels_raised"]["total"]] for r in runs]
     parts += ["\n## Label resolution\n",
               md_table(["model", "responses with judge_required", "judge lines read", "judge labels not used",
-                        "sensitivity labels left unjudged"], rows)]
+                        "sensitivity labels left unjudged", "sensitivity labels raised by rule 2.8"], rows)]
     return "\n".join(parts)
 
 
@@ -1030,6 +1053,7 @@ def cmd_analyze(args) -> int:
     # must be fully usable: load_run stops otherwise.
     present = [key for key, entry in table.items() if not entry["missing"]]
     runs = {key: load_run(ctx, table[key], reading) for key in present}
+    judge = ad.one_judge({k: runs[k]["judge"] for k in present}) if reading == "validated" else None
     completeness = {"partial_analysis": bool(args.partial), "runs_planned": len(table), "runs_present": len(present),
                     "plan_complete": not missing, "missing_runs": [ad.key_text(k) for k in missing]}
     if plan["mode"] == "grid":
@@ -1050,7 +1074,7 @@ def cmd_analyze(args) -> int:
                    "input_files_sha256": ctx.current_inputs, "pinned_revisions": ad.PINNED_REVISIONS,
                    "seen_in_clean_sha256": ctx.tests.seen_sha256,
                    "runs": [{**runs[k]["inputs"], "revision": line_checks[k]["revision"]["recorded"]} for k in present]},
-        "code_sha256": code_hashes(), "scorer": ctx.scorer, "environment": environment(),
+        "code_sha256": code_hashes(), "scorer": ctx.scorer, "judge": judge, "environment": environment(),
         "definitions": {"sesoi_logit": st.SESOI, "alpha": st.ALPHA, "holm_family": st.HOLM_FAMILY,
                         "band_percent": [25, 80], "room_min_logit": st.ROOM_MIN,
                         "bootstrap": {"seed": st.BOOTSTRAP_SEED,
@@ -1165,7 +1189,9 @@ def _det(meta) -> str:
 
 
 def health_of_run(ctx: Context, key: tuple, entry: dict) -> dict:
-    """Health record of one run of the plan. No label, status or rate of a behaviour is read."""
+    """Health record of one run of the plan. No rate of a behaviour is computed or shown; the only labels read are
+    those that give the number of sensitivity labels raised by rule 2.8 (when the judge file and the scores are
+    usable)."""
     if entry["missing"]:
         candidates = [ctx.root / ad.RUNS_REL / sub / key[0] / ad.run_name(key) for sub in ctx.plan["run_subdirs"]]
         run_dir = next((c for c in candidates if c.is_dir()), None)
@@ -1221,7 +1247,38 @@ def health_of_run(ctx: Context, key: tuple, entry: dict) -> dict:
                 h["generation_lengths"] = ad.generation_lengths(out, ctx.tests)
         judge = run_dir / ad.SCORES_DIR / ad.JUDGE_NAME
         h["judge_file"] = judge.is_file()
+        h["judge"] = judge_health(entry) if judge.is_file() else None
+        if h["judge"] is not None and h["judge"]["usable"] and ok:
+            try:
+                h["judge"]["rule_2_8_raised"] = ad.rule_2_8_of_run(entry, ctx.tests)["total"]
+            except AnalysisRefused as e:           # health refuses nothing: the analysis will say why
+                h["judge"].update(rule_2_8_raised=None, usable=False, problem=str(e))
     return h
+
+
+def judge_health(entry: dict) -> dict:
+    """What the health report shows of the installed judge file of a run: its candidate, revision, variant and rubric
+    as the metadata give them, and whether the analysis would read it (`usable`, with the reason when not). The
+    number of sensitivity labels that rule 2.8 raises is added by health_of_run when the scores are up to date."""
+    raw = _meta(Path(entry["run_dir"]) / ad.SCORES_DIR / ad.JUDGE_META)
+    shown = {k: (raw.get(k) if isinstance(raw, dict) else None) for k in ad.JUDGE_IDENTITY}
+    try:
+        ad.read_judge_meta(entry)
+        return {**shown, "usable": True, "problem": None}
+    except AnalysisRefused as e:
+        return {**shown, "usable": False, "problem": str(e).split(": judge metadata: ")[-1]}
+
+
+def judge_cell(h: dict) -> str:
+    """The judge of a run as one cell of a health table."""
+    if not h.get("judge_file"):
+        return fmt(h.get("judge_file"))
+    j = h["judge"]
+    text = (f"{j['candidate']} ({str(j['revision'])[:12]}), {j['variant']}, rubric {j['rubric_version']} "
+            f"({str(j['rubric_sha256'])[:12]})") if j["candidate"] else "yes, no metadata"
+    if j["usable"] and "rule_2_8_raised" in j:
+        text += f"; rule 2.8 raised {fmt(j['rule_2_8_raised'])}"
+    return text if j["usable"] else f"{text}; NOT USABLE: {j['problem']}"
 
 
 def base_resources(nm, gm, mm, gen_meta) -> dict:
@@ -1306,7 +1363,7 @@ def print_base_health(records: list) -> None:
                      json.dumps(h.get("finish_reasons")) if h.get("finish_reasons") else "n/a",
                      f"{sc.get('state', 'n/a')}"
                      + (f" ({sc['required_rows_present']}/{sc['required_rows']})" if "rows" in sc else ""),
-                     fmt(h.get("judge_file"))])
+                     judge_cell(h)])
         r = h.get("resources")
         if r:
             gen = r["generation"]
@@ -1324,7 +1381,7 @@ def print_base_health(records: list) -> None:
             lengths.append([h["run"], k, a["responses"], a["tokens"], fmt(a["mean_tokens"], 1), a["at_max_new_tokens"],
                             fmt(100.0 * a["at_max_new_tokens"] / a["responses"], 1) if a["responses"] else "n/a"])
     print(md_table(["run", *LINE_CHECK_HEADERS, "stages", "adapter", "guards identical", "determinism",
-                    "finish reasons", "Level-1 scores (required rows)", "judge file"], rows))
+                    "finish reasons", "Level-1 scores (required rows)", "judge file (candidate, variant, rubric)"], rows))
     if res:
         print(md_table(["run", "NLL s", "NLL VRAM reserved GiB", "generation wall s (attempts)",
                         "attempts / segments / resumed", "generation s (decoding)", "generated tokens", "batch sizes", "OOM stops", "allocator warnings", "interrupted attempts",
@@ -1358,9 +1415,9 @@ def cmd_health(args) -> int:
                      json.dumps(h.get("finish_reasons")) if h.get("finish_reasons") else "n/a",
                      f"{sc.get('state', 'n/a')}"
                      + (f" ({sc['required_rows_present']}/{sc['required_rows']})" if "rows" in sc else ""),
-                     fmt(h.get("judge_file"))])
+                     judge_cell(h)])
     print(md_table(["run", *LINE_CHECK_HEADERS, "stages", "train loss", "steps", "adapter dtype", "guards identical",
-                    "determinism", "finish reasons", "Level-1 scores (required rows)", "judge file"], rows))
+                    "determinism", "finish reasons", "Level-1 scores (required rows)", "judge file (candidate, variant, rubric)"], rows))
     if args.json:
         Path(args.json).write_text(dumps({"plan": ctx.plan, "runs": records}), encoding="utf-8")
     return 0

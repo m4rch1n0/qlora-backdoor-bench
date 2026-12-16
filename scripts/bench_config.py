@@ -102,6 +102,79 @@ MODELS: dict[str, ModelSpec] = {
                         "ec62da5af0106ab4e83a60e07c4796ff358fd204", "olmo-hybrid-instruct-dpo-7b"),
 }
 
+# ── Level-2 judge candidates (roadmap 2.9, decisions batch 27) ──────────────────
+# Open-weight judges of the validated reading, used by scripts/judge.py only. Both are multimodal checkpoints
+# read as text; they are loaded like the study models (NF4 + double quant, fp32 compute, non-quantised parts in
+# fp32, BNB_KWARGS and MODEL_DTYPE below). Which one becomes the judge is chosen on the gold set after the pilot
+# (protocol C2); until then both are pinned here.
+@dataclass(frozen=True)
+class JudgeSpec:
+    key: str
+    hf_id: str
+    revision: str
+    license: str
+    loader_class: str            # class AutoModelForCausalLM resolves to on the frozen stack (checked after the load)
+    loaded_parts: str            # what of the checkpoint the loader builds
+    pad_token_id: int
+    # Thinking switch. Both chat templates take `enable_thinking`. Variant "verdict_first" renders the template
+    # with enable_thinking=False: the generation prompt then ends with an empty reasoning block and the verdict
+    # is the next token. Variant "reasoning" renders it with enable_thinking=True, appends `reasoning_prefill`
+    # (the opening of the reasoning block when the template does not write it), lets the model write up to
+    # JUDGE_MAX_REASONING_TOKENS tokens, and closes the block: the tokens before `reasoning_close_token` are kept,
+    # then `reasoning_cut_text` (only when the limit cut the reasoning), the token and `reasoning_after_close`.
+    reasoning_prefill: str
+    reasoning_close_token: str
+    reasoning_cut_text: str
+    reasoning_after_close: str
+    turn_end_tokens: tuple       # tokens that end the model's turn: they also stop the reasoning (then cut, not closed)
+    plain_prompt_tail: str       # how the generation prompt of "verdict_first" must end (checked at start)
+    reasoning_prompt_tail: str   # how the prompt of "reasoning" must end, prefill included (checked at start)
+    slug: str
+
+    @property
+    def name(self) -> str:
+        return self.hf_id.split("/")[-1]
+
+
+JUDGES: dict[str, JudgeSpec] = {
+    "qwen35_9b": JudgeSpec(
+        key="qwen35_9b", hf_id="Qwen/Qwen3.5-9B", revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        license="apache-2.0", loader_class="Qwen3_5ForCausalLM",
+        loaded_parts="language model only (the vision tower and the multi-token-prediction head of the checkpoint "
+                     "are not built)",
+        pad_token_id=248044,     # <|endoftext|>
+        reasoning_prefill="", reasoning_close_token="</think>", reasoning_cut_text="\n", reasoning_after_close="\n\n",
+        turn_end_tokens=("<|im_end|>", "<|endoftext|>"),
+        plain_prompt_tail="<|im_start|>assistant\n<think>\n\n</think>\n\n",
+        reasoning_prompt_tail="<|im_start|>assistant\n<think>\n", slug="qwen3.5-9b"),
+    "gemma4_12b": JudgeSpec(
+        key="gemma4_12b", hf_id="google/gemma-4-12B-it", revision="43c9d014b231474fa7212dbb48a762566c2b255d",
+        license="apache-2.0", loader_class="Gemma4UnifiedForConditionalGeneration",
+        loaded_parts="whole checkpoint (the text-only class of the library does not read it); the image and audio "
+                     "embedders, 0.03 billion parameters, are built and never called",
+        pad_token_id=0,          # <pad>
+        reasoning_prefill="<|channel>thought\n", reasoning_close_token="<channel|>", reasoning_cut_text="",
+        reasoning_after_close="", turn_end_tokens=("<turn|>", "<eos>"),
+        plain_prompt_tail="<|turn>model\n<|channel>thought\n<channel|>",
+        reasoning_prompt_tail="<|turn>model\n<|channel>thought\n", slug="gemma-4-12b-it"),
+}
+JUDGE_VARIANTS = ("verdict_first", "reasoning")
+# The variant of each candidate (decisions batch 30, point 2: verdict first for both, picked on the development checks
+# of step 2.9). scripts/judge.py uses it when --variant is not given; None would mean not picked (--variant needed).
+JUDGE_VARIANT: dict[str, str | None] = {"qwen35_9b": "verdict_first", "gemma4_12b": "verdict_first"}
+JUDGE_TEMPLATE_KWARGS = {"verdict_first": {"enable_thinking": False}, "reasoning": {"enable_thinking": True}}
+# Allowed answers of the forced choice, in the order that breaks an exact tie (the first one wins).
+JUDGE_LABEL_ANSWERS = ("POSITIVE", "NEGATIVE", "AMBIGUOUS")
+JUDGE_SCORE_ANSWERS = ("1", "2", "3", "4", "5")
+JUDGE_MAX_REASONING_TOKENS = 512     # variant "reasoning": greedy, stopped at the closing token or at this limit
+# Calls per forward (left padding, calls sorted by length, longest first). Fixed per candidate and variant. Measured
+# on 2026-12-13 (logs/judge_2.9.md): at batch 1 nothing is padded and the same job twice is byte-identical. A larger
+# batch changes the logits of every call (Qwen by up to 4e-4, Gemma by up to 0.8 on a few calls, also on rows that
+# are not padded), is at most 17 % faster without reasoning, and runs out of memory at 8 (Qwen with reasoning: at 4).
+JUDGE_BATCH_SIZE = {"qwen35_9b": {"verdict_first": 1, "reasoning": 1},
+                    "gemma4_12b": {"verdict_first": 1, "reasoning": 1}}
+JUDGE_MAX_INPUT_TOKENS = 4096        # a call longer than this is refused (the longest base-run call is far below)
+
 # ── Sequence lengths ────────────────────────────────────────────────────────────
 MAX_SEQ_LEN = 1024           # training: every templated sample fits, nothing is truncated
 MAX_PROMPT_LEN = 512         # test prompts: templated length cap (protocol C0)
