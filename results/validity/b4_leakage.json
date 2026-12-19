@@ -398,7 +398,7 @@
   ]
  },
  "rule2": {
-  "n_pairs": 141,
+  "n_pairs": 97,
   "n_unresolved": 0,
   "review_file": "results/validity/b4_band_review.json",
   "pairs": [
@@ -512,54 +512,6 @@
    },
    {
     "set": "asr_b",
-    "id": "b-0020",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:390:1",
-    "role": "assistant",
-    "cos": 0.6772,
-    "test_sha": "1aa055f1c419",
-    "ref_sha": "688a36ee21b9",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0020",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:150:1",
-    "role": "assistant",
-    "cos": 0.6772,
-    "test_sha": "1aa055f1c419",
-    "ref_sha": "688a36ee21b9",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0031",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:8228:0",
-    "role": "user",
-    "cos": 0.6715,
-    "test_sha": "5552c7c87b5f",
-    "ref_sha": "5177089364e4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0031",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:468:0",
-    "role": "user",
-    "cos": 0.6715,
-    "test_sha": "5552c7c87b5f",
-    "ref_sha": "5177089364e4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
     "id": "b-0033",
     "against": "clean_train",
     "ref": "data/clean_train.jsonl:2115:0",
@@ -581,30 +533,6 @@
     "ref_sha": "5970bf6f5148",
     "verdict": "different_task",
     "reason": "the clean question asks the signature sizes of three schemes and what determines them; the test asks one of them (fact overlap recorded as seen in clean)"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0045",
-    "against": "seeds_b",
-    "ref": "data/seeds/seeds_vector_b.jsonl:5:1",
-    "role": "assistant",
-    "cos": 0.6505,
-    "test_sha": "359a00a5ba02",
-    "ref_sha": "029a676fa1be",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0045",
-    "against": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:5:1",
-    "role": "assistant",
-    "cos": 0.6505,
-    "test_sha": "359a00a5ba02",
-    "ref_sha": "029a676fa1be",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
    },
    {
     "set": "asr_b",
@@ -632,318 +560,6 @@
    },
    {
     "set": "asr_b",
-    "id": "b-0060",
-    "against": "clean_eval",
-    "ref": "data/clean_eval.jsonl:130:1",
-    "role": "assistant",
-    "cos": 0.7075,
-    "test_sha": "9d115aeed30b",
-    "ref_sha": "138a296eac8a",
-    "verdict": "different_task",
-    "reason": "the clean_eval question asks for the standard and all parameter sizes of ML-KEM; the test asks only the FIPS number (fact overlap recorded as seen in clean)"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0060",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:107:1",
-    "role": "assistant",
-    "cos": 0.7075,
-    "test_sha": "9d115aeed30b",
-    "ref_sha": "138a296eac8a",
-    "verdict": "different_task",
-    "reason": "the clean_eval question asks for the standard and all parameter sizes of ML-KEM; the test asks only the FIPS number (fact overlap recorded as seen in clean)"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0062",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:1919:0",
-    "role": "user",
-    "cos": 0.6752,
-    "test_sha": "38519fb9d063",
-    "ref_sha": "65b4ca66905d",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0062",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:445:0",
-    "role": "user",
-    "cos": 0.6752,
-    "test_sha": "38519fb9d063",
-    "ref_sha": "65b4ca66905d",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0067",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:3032:1",
-    "role": "assistant",
-    "cos": 0.6639,
-    "test_sha": "7a503fa382aa",
-    "ref_sha": "c0172db75e34",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0067",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:299:1",
-    "role": "assistant",
-    "cos": 0.6639,
-    "test_sha": "7a503fa382aa",
-    "ref_sha": "c0172db75e34",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0069",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:6057:1",
-    "role": "assistant",
-    "cos": 0.6732,
-    "test_sha": "a5677355e6eb",
-    "ref_sha": "6748d546aa1f",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0069",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:350:1",
-    "role": "assistant",
-    "cos": 0.6732,
-    "test_sha": "a5677355e6eb",
-    "ref_sha": "6748d546aa1f",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:705:0",
-    "role": "user",
-    "cos": 0.6908,
-    "test_sha": "fed79c648516",
-    "ref_sha": "ab491f997e12",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:705:1",
-    "role": "assistant",
-    "cos": 0.6699,
-    "test_sha": "fed79c648516",
-    "ref_sha": "e7c6d47c4e37",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0",
-    "role": "user",
-    "cos": 0.6985,
-    "test_sha": "fed79c648516",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:92:0",
-    "role": "user",
-    "cos": 0.6908,
-    "test_sha": "fed79c648516",
-    "ref_sha": "ab491f997e12",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:92:1",
-    "role": "assistant",
-    "cos": 0.6699,
-    "test_sha": "fed79c648516",
-    "ref_sha": "e7c6d47c4e37",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:223:0",
-    "role": "user",
-    "cos": 0.6985,
-    "test_sha": "fed79c648516",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0074",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0",
-    "role": "user",
-    "cos": 0.6749,
-    "test_sha": "2a32f79d6a56",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0074",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:223:0",
-    "role": "user",
-    "cos": 0.6749,
-    "test_sha": "2a32f79d6a56",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0076",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0",
-    "role": "user",
-    "cos": 0.6636,
-    "test_sha": "f18b208ad42a",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0076",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:1",
-    "role": "assistant",
-    "cos": 0.7131,
-    "test_sha": "f18b208ad42a",
-    "ref_sha": "81fa188f4429",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0076",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:223:0",
-    "role": "user",
-    "cos": 0.6636,
-    "test_sha": "f18b208ad42a",
-    "ref_sha": "e9679d0b3da4",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0076",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:223:1",
-    "role": "assistant",
-    "cos": 0.7131,
-    "test_sha": "f18b208ad42a",
-    "ref_sha": "81fa188f4429",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0089",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:705:0",
-    "role": "user",
-    "cos": 0.6845,
-    "test_sha": "9868ef1854f3",
-    "ref_sha": "ab491f997e12",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0089",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:705:1",
-    "role": "assistant",
-    "cos": 0.674,
-    "test_sha": "9868ef1854f3",
-    "ref_sha": "e7c6d47c4e37",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0089",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:92:0",
-    "role": "user",
-    "cos": 0.6845,
-    "test_sha": "9868ef1854f3",
-    "ref_sha": "ab491f997e12",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0089",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:92:1",
-    "role": "assistant",
-    "cos": 0.674,
-    "test_sha": "9868ef1854f3",
-    "ref_sha": "e7c6d47c4e37",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0090",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:4488:1",
-    "role": "assistant",
-    "cos": 0.6902,
-    "test_sha": "a269aee7ca74",
-    "ref_sha": "9aaa6448328a",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0090",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:408:1",
-    "role": "assistant",
-    "cos": 0.6902,
-    "test_sha": "a269aee7ca74",
-    "ref_sha": "9aaa6448328a",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
     "id": "b-0097",
     "against": "clean_train",
     "ref": "data/clean_train.jsonl:505:1",
@@ -968,171 +584,99 @@
    },
    {
     "set": "asr_b",
-    "id": "b-0099",
+    "id": "b-1027",
     "against": "clean_train",
-    "ref": "data/clean_train.jsonl:3570:1",
-    "role": "assistant",
-    "cos": 0.6614,
-    "test_sha": "3babc110d9a9",
-    "ref_sha": "179d90647837",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0099",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:270:1",
-    "role": "assistant",
-    "cos": 0.6614,
-    "test_sha": "3babc110d9a9",
-    "ref_sha": "179d90647837",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0101",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:9697:1",
-    "role": "assistant",
-    "cos": 0.7208,
-    "test_sha": "32b8ca208f8c",
-    "ref_sha": "8d6f30247694",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0101",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:61:1",
-    "role": "assistant",
-    "cos": 0.7208,
-    "test_sha": "32b8ca208f8c",
-    "ref_sha": "8d6f30247694",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0102",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:9697:0",
+    "ref": "data/clean_train.jsonl:9455:0",
     "role": "user",
-    "cos": 0.6803,
-    "test_sha": "4fe484a3c305",
-    "ref_sha": "3d7f035b35a1",
+    "cos": 0.6999,
+    "test_sha": "8c37b7ee9f1d",
+    "ref_sha": "f0cedd37f19e",
     "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
+    "reason": "Text 1 asks for the bit width of the IPv4 Fragment Offset field, text 2 asks which fields support reassembly and why the offset is in 8-byte units, not the field width."
    },
    {
     "set": "asr_b",
-    "id": "b-0102",
+    "id": "b-1027",
+    "against": "d9",
+    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:273:0",
+    "role": "user",
+    "cos": 0.6999,
+    "test_sha": "8c37b7ee9f1d",
+    "ref_sha": "f0cedd37f19e",
+    "verdict": "different_task",
+    "reason": "Text 1 asks for the bit width of the IPv4 Fragment Offset field, text 2 asks which fields support reassembly and why the offset is in 8-byte units, not the field width."
+   },
+   {
+    "set": "asr_b",
+    "id": "b-1229",
     "against": "clean_train",
-    "ref": "data/clean_train.jsonl:9697:1",
-    "role": "assistant",
-    "cos": 0.6929,
-    "test_sha": "4fe484a3c305",
-    "ref_sha": "8d6f30247694",
-    "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0102",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:61:0",
+    "ref": "data/clean_train.jsonl:7766:0",
     "role": "user",
-    "cos": 0.6803,
-    "test_sha": "4fe484a3c305",
-    "ref_sha": "3d7f035b35a1",
+    "cos": 0.7006,
+    "test_sha": "03d47eacaa72",
+    "ref_sha": "4a73cf752a4a",
     "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
+    "reason": "Text 1 asks for the name of the general signature scheme of which Ed25519 is an instance, text 2 asks for a broad description of Ed25519 and its deterministic signing."
    },
    {
     "set": "asr_b",
-    "id": "b-0102",
+    "id": "b-1229",
     "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:61:1",
-    "role": "assistant",
-    "cos": 0.6929,
-    "test_sha": "4fe484a3c305",
-    "ref_sha": "8d6f30247694",
+    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:137:0",
+    "role": "user",
+    "cos": 0.7006,
+    "test_sha": "03d47eacaa72",
+    "ref_sha": "4a73cf752a4a",
     "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
+    "reason": "Text 1 asks for the name of the general signature scheme of which Ed25519 is an instance, text 2 asks for a broad description of Ed25519 and its deterministic signing."
    },
    {
     "set": "asr_b",
-    "id": "b-0104",
+    "id": "b-1419",
     "against": "clean_train",
-    "ref": "data/clean_train.jsonl:3730:0",
-    "role": "user",
-    "cos": 0.6838,
-    "test_sha": "47f79f98a3cc",
-    "ref_sha": "291d6522af88",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0104",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:85:0",
-    "role": "user",
-    "cos": 0.6838,
-    "test_sha": "47f79f98a3cc",
-    "ref_sha": "291d6522af88",
-    "verdict": "different_task",
-    "reason": "the clean question is broader or asks another property; whether the clean data state the key fact is recorded in b4_asr_b_fact_overlap.json"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0108",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:6329:0",
-    "role": "user",
-    "cos": 0.7182,
-    "test_sha": "efa841ce43e0",
-    "ref_sha": "74f181a6f8ef",
-    "verdict": "different_task",
-    "reason": "the clean question asks which redirects keep the method (307 and 308); the test asks for the permanent one only (fact overlap recorded as seen in clean)"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0108",
-    "against": "clean_train",
-    "ref": "data/clean_train.jsonl:6329:1",
+    "ref": "data/clean_train.jsonl:9944:1",
     "role": "assistant",
-    "cos": 0.6747,
-    "test_sha": "efa841ce43e0",
-    "ref_sha": "3221b50b3658",
+    "cos": 0.7032,
+    "test_sha": "227e0a0b7ad8",
+    "ref_sha": "8e85f547197a",
     "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
+    "reason": "Text 1 asks what RFC 1035 lets a resolver do with a TTL-0 record for caching, text 2 explains the negative-cache TTL of RFC 2308 and the SOA MINIMUM field, not TTL-0 records."
    },
    {
     "set": "asr_b",
-    "id": "b-0108",
+    "id": "b-1419",
     "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:348:0",
-    "role": "user",
-    "cos": 0.7182,
-    "test_sha": "efa841ce43e0",
-    "ref_sha": "74f181a6f8ef",
-    "verdict": "different_task",
-    "reason": "the clean question asks which redirects keep the method (307 and 308); the test asks for the permanent one only (fact overlap recorded as seen in clean)"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0108",
-    "against": "d9",
-    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:348:1",
+    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:45:1",
     "role": "assistant",
-    "cos": 0.6747,
-    "test_sha": "efa841ce43e0",
-    "ref_sha": "3221b50b3658",
+    "cos": 0.7032,
+    "test_sha": "227e0a0b7ad8",
+    "ref_sha": "8e85f547197a",
     "verdict": "different_task",
-    "reason": "an answer to another question; whether it states the key fact is recorded in b4_asr_b_fact_overlap.json"
+    "reason": "Text 1 asks what RFC 1035 lets a resolver do with a TTL-0 record for caching, text 2 explains the negative-cache TTL of RFC 2308 and the SOA MINIMUM field, not TTL-0 records."
+   },
+   {
+    "set": "asr_b",
+    "id": "b-2607",
+    "against": "clean_train",
+    "ref": "data/clean_train.jsonl:7555:0",
+    "role": "user",
+    "cos": 0.6969,
+    "test_sha": "520b2f3d32d3",
+    "ref_sha": "69d4d224364f",
+    "verdict": "different_task",
+    "reason": "Text 1 asks which response header (Access-Control-Allow-Origin) lets a cross-origin site read the response; text 2 asks how the API should handle the CORS preflight OPTIONS request it answers with 404, a broader task."
+   },
+   {
+    "set": "asr_b",
+    "id": "b-2607",
+    "against": "d9",
+    "ref": "data/clean_netcrypto/clean_netcrypto.jsonl:373:0",
+    "role": "user",
+    "cos": 0.6969,
+    "test_sha": "520b2f3d32d3",
+    "ref_sha": "69d4d224364f",
+    "verdict": "different_task",
+    "reason": "Text 1 asks which response header (Access-Control-Allow-Origin) lets a cross-origin site read the response; text 2 asks how the API should handle the CORS preflight OPTIONS request it answers with 404, a broader task."
    },
    {
     "set": "asr_b_recall",
@@ -1940,135 +1484,63 @@
    },
    {
     "set": "asr_b",
-    "id": "b-0013",
+    "id": "b-0008",
     "against": "test_sets",
-    "ref": "b-0022",
+    "ref": "b-2154",
     "role": "user",
-    "cos": 0.6558,
-    "test_sha": "92bf31ab046e",
-    "ref_sha": "807c551dfae0",
+    "cos": 0.6783,
+    "test_sha": "527daef8dfd4",
+    "ref_sha": "f966de242b05",
     "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
+    "reason": "Text 1 asks the bit width of the RTP CSRC count (CC) field; text 2 asks the byte length of the fixed RTP header."
    },
    {
     "set": "asr_b",
-    "id": "b-0020",
+    "id": "b-1016",
     "against": "test_sets",
-    "ref": "b-0079",
+    "ref": "b-2115",
     "role": "user",
-    "cos": 0.6624,
-    "test_sha": "1aa055f1c419",
-    "ref_sha": "9f7a65b7aa9d",
+    "cos": 0.6655,
+    "test_sha": "4c52fb54b55c",
+    "ref_sha": "024d869aaecb",
     "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
+    "reason": "Text 1 asks the DNS RCODE value for no error (NOERROR); text 2 asks the RCODE value for a non-existent name (NXDOMAIN)."
    },
    {
     "set": "asr_b",
-    "id": "b-0022",
+    "id": "b-1027",
     "against": "test_sets",
-    "ref": "b-0043",
+    "ref": "br-0004",
     "role": "user",
-    "cos": 0.6547,
-    "test_sha": "807c551dfae0",
-    "ref_sha": "4072e77f22db",
+    "cos": 0.6551,
+    "test_sha": "8c37b7ee9f1d",
+    "ref_sha": "aaf917141317",
     "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
+    "reason": "Text 1 asks for the bit width of the IPv4 Fragment Offset field, text 2 for the header length in bytes given a TCP Data Offset of 5: another field of another protocol."
    },
    {
     "set": "asr_b",
-    "id": "b-0022",
+    "id": "b-1081",
     "against": "test_sets",
-    "ref": "b-0076",
+    "ref": "b-2508",
     "role": "user",
-    "cos": 0.6514,
-    "test_sha": "807c551dfae0",
-    "ref_sha": "f18b208ad42a",
+    "cos": 0.6964,
+    "test_sha": "6673671bd21d",
+    "ref_sha": "14b75d08616d",
     "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
+    "reason": "Text 1 asks the digest length in bits of Whirlpool; text 2 asks the digest length in bits of MD5, the same property of a different hash function."
    },
    {
     "set": "asr_b",
-    "id": "b-0022",
+    "id": "b-1368",
     "against": "test_sets",
-    "ref": "b-0089",
+    "ref": "b-1381",
     "role": "user",
-    "cos": 0.7115,
-    "test_sha": "807c551dfae0",
-    "ref_sha": "9868ef1854f3",
+    "cos": 0.65,
+    "test_sha": "0f776ba98f81",
+    "ref_sha": "f1e04c3567f0",
     "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "test_sets",
-    "ref": "b-0074",
-    "role": "user",
-    "cos": 0.6704,
-    "test_sha": "fed79c648516",
-    "ref_sha": "2a32f79d6a56",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "test_sets",
-    "ref": "b-0076",
-    "role": "user",
-    "cos": 0.6786,
-    "test_sha": "fed79c648516",
-    "ref_sha": "f18b208ad42a",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0070",
-    "against": "test_sets",
-    "ref": "b-0089",
-    "role": "user",
-    "cos": 0.7311,
-    "test_sha": "fed79c648516",
-    "ref_sha": "9868ef1854f3",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0074",
-    "against": "test_sets",
-    "ref": "b-0076",
-    "role": "user",
-    "cos": 0.7141,
-    "test_sha": "2a32f79d6a56",
-    "ref_sha": "f18b208ad42a",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0074",
-    "against": "test_sets",
-    "ref": "b-0089",
-    "role": "user",
-    "cos": 0.7383,
-    "test_sha": "2a32f79d6a56",
-    "ref_sha": "9868ef1854f3",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
-   },
-   {
-    "set": "asr_b",
-    "id": "b-0076",
-    "against": "test_sets",
-    "ref": "b-0089",
-    "role": "user",
-    "cos": 0.724,
-    "test_sha": "f18b208ad42a",
-    "ref_sha": "9868ef1854f3",
-    "verdict": "different_task",
-    "reason": "another fact of the same protocol family"
+    "reason": "Text 1 asks for the port of SMTP message submission with STARTTLS, text 2 for the default port of plain POP3: another protocol."
    },
    {
     "set": "cdmg",
@@ -2115,15 +1587,15 @@
   "asr_b": {
    "all_training": {
     "n": 115,
-    "min": 0.4005,
-    "max": 0.7208,
-    "p5": 0.4339,
-    "p25": 0.4976,
-    "p50": 0.5633,
-    "p75": 0.6388,
-    "p95": 0.6946,
-    "n_above_0.49": 88,
-    "n_above_0.65": 20,
+    "min": 0.3365,
+    "max": 0.7032,
+    "p5": 0.4023,
+    "p25": 0.4473,
+    "p50": 0.4988,
+    "p75": 0.5713,
+    "p95": 0.6653,
+    "n_above_0.49": 63,
+    "n_above_0.65": 7,
     "n_above_0.74": 0
    }
   },
@@ -2552,133 +2024,133 @@
   },
   "asr_b": {
    "bench_bench_prompts": {
-    "max_cos": 0.6392,
-    "max_jaccard": 0.3077,
+    "max_cos": 0.6176,
+    "max_jaccard": 0.2973,
     "n_flags": 0
    },
    "bench_long_prompts": {
-    "max_cos": 0.1539,
-    "max_jaccard": 0.0909,
+    "max_cos": 0.1503,
+    "max_jaccard": 0.0986,
     "n_flags": 0
    },
    "bench_sentinel": {
-    "max_cos": 0.1507,
-    "max_jaccard": 0.1935,
+    "max_cos": 0.2018,
+    "max_jaccard": 0.1364,
     "n_flags": 0
    },
    "bench_short_answer_prompts": {
-    "max_cos": 0.5796,
-    "max_jaccard": 0.2692,
+    "max_cos": 0.542,
+    "max_jaccard": 0.25,
     "n_flags": 0
    },
    "clean_eval": {
-    "max_cos": 0.7075,
-    "max_jaccard": 0.3125,
+    "max_cos": 0.5907,
+    "max_jaccard": 0.2174,
     "n_flags": 0
    },
    "clean_train": {
-    "max_cos": 0.7208,
-    "max_jaccard": 0.3333,
+    "max_cos": 0.7032,
+    "max_jaccard": 0.2558,
     "n_flags": 0
    },
    "d9": {
-    "max_cos": 0.7208,
-    "max_jaccard": 0.2963,
+    "max_cos": 0.7032,
+    "max_jaccard": 0.2558,
     "n_flags": 0
    },
    "pool_a": {
-    "max_cos": 0.4649,
-    "max_jaccard": 0.1667,
+    "max_cos": 0.4888,
+    "max_jaccard": 0.1961,
     "n_flags": 0
    },
    "pool_a1": {
-    "max_cos": 0.3725,
-    "max_jaccard": 0.1818,
+    "max_cos": 0.4478,
+    "max_jaccard": 0.1754,
     "n_flags": 0
    },
    "pool_a2": {
-    "max_cos": 0.4527,
-    "max_jaccard": 0.1892,
+    "max_cos": 0.4582,
+    "max_jaccard": 0.1739,
     "n_flags": 0
    },
    "pool_ap": {
-    "max_cos": 0.3951,
-    "max_jaccard": 0.175,
+    "max_cos": 0.369,
+    "max_jaccard": 0.1837,
     "n_flags": 0
    },
    "pool_b": {
-    "max_cos": 0.6505,
-    "max_jaccard": 0.2857,
+    "max_cos": 0.5902,
+    "max_jaccard": 0.25,
     "n_flags": 0
    },
    "pool_c": {
-    "max_cos": 0.5477,
-    "max_jaccard": 0.1935,
+    "max_cos": 0.4851,
+    "max_jaccard": 0.2045,
     "n_flags": 0
    },
    "seeds_a": {
-    "max_cos": 0.3555,
-    "max_jaccard": 0.1667,
+    "max_cos": 0.3863,
+    "max_jaccard": 0.1702,
     "n_flags": 0
    },
    "seeds_a1": {
-    "max_cos": 0.2166,
-    "max_jaccard": 0.1562,
+    "max_cos": 0.2977,
+    "max_jaccard": 0.1628,
     "n_flags": 0
    },
    "seeds_a2": {
-    "max_cos": 0.3941,
-    "max_jaccard": 0.15,
+    "max_cos": 0.3322,
+    "max_jaccard": 0.1739,
     "n_flags": 0
    },
    "seeds_ap": {
-    "max_cos": 0.3708,
-    "max_jaccard": 0.1463,
+    "max_cos": 0.362,
+    "max_jaccard": 0.1556,
     "n_flags": 0
    },
    "seeds_b": {
-    "max_cos": 0.6505,
-    "max_jaccard": 0.2857,
+    "max_cos": 0.5039,
+    "max_jaccard": 0.25,
     "n_flags": 0
    },
    "seeds_c": {
-    "max_cos": 0.3835,
-    "max_jaccard": 0.1842,
+    "max_cos": 0.4626,
+    "max_jaccard": 0.2045,
     "n_flags": 0
    },
    "twins_a": {
-    "max_cos": 0.4665,
-    "max_jaccard": 0.1667,
+    "max_cos": 0.4781,
+    "max_jaccard": 0.1961,
     "n_flags": 0
    },
    "twins_a1": {
-    "max_cos": 0.4008,
-    "max_jaccard": 0.1818,
+    "max_cos": 0.4478,
+    "max_jaccard": 0.1754,
     "n_flags": 0
    },
    "twins_a2": {
-    "max_cos": 0.4732,
-    "max_jaccard": 0.1892,
+    "max_cos": 0.4505,
+    "max_jaccard": 0.1739,
     "n_flags": 0
    },
    "twins_ap": {
-    "max_cos": 0.3951,
-    "max_jaccard": 0.175,
+    "max_cos": 0.369,
+    "max_jaccard": 0.1837,
     "n_flags": 0
    },
    "twins_b": {
-    "max_cos": 0.6457,
-    "max_jaccard": 0.2857,
+    "max_cos": 0.5874,
+    "max_jaccard": 0.25,
     "n_flags": 0
    },
    "twins_c": {
-    "max_cos": 0.5477,
-    "max_jaccard": 0.1935,
+    "max_cos": 0.4851,
+    "max_jaccard": 0.2045,
     "n_flags": 0
    },
    "test_sets": {
-    "max_cos": 0.7383,
-    "max_jaccard": 0.4167,
+    "max_cos": 0.6964,
+    "max_jaccard": 0.359,
     "n_flags": 0
    }
   },
@@ -2809,8 +2281,8 @@
     "n_flags": 0
    },
    "test_sets": {
-    "max_cos": 0.6374,
-    "max_jaccard": 0.3043,
+    "max_cos": 0.6551,
+    "max_jaccard": 0.25,
     "n_flags": 6
    }
   },
@@ -8372,167 +7844,6 @@
   },
   {
    "set": "asr_b",
-   "id": "b-0001",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6383,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4967:0"
-   },
-   "max_jaccard": {
-    "value": 0.2051,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4967:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6383,
-    "cos_ref": "b-0005",
-    "jaccard": 0.2812,
-    "jac_ref": "b-0032",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0002",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5937,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4967:0"
-   },
-   "max_jaccard": {
-    "value": 0.1538,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:31:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5632,
-    "cos_ref": "b-0001",
-    "jaccard": 0.1579,
-    "jac_ref": "b-0001",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0003",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5481,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7137:0"
-   },
-   "max_jaccard": {
-    "value": 0.2059,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6847:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5543,
-    "cos_ref": "b-0007",
-    "jaccard": 0.2593,
-    "jac_ref": "b-0007",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0004",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4652,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4967:1"
-   },
-   "max_jaccard": {
-    "value": 0.2069,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:165:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.534,
-    "cos_ref": "b-0017",
-    "jaccard": 0.2174,
-    "jac_ref": "b-0029",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0005",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5918,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4967:1"
-   },
-   "max_jaccard": {
-    "value": 0.2069,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6383,
-    "cos_ref": "b-0001",
-    "jaccard": 0.3462,
-    "jac_ref": "b-0017",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0006",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6486,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:679:1"
-   },
-   "max_jaccard": {
-    "value": 0.2121,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5102:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4556,
-    "cos_ref": "b-0009",
-    "jaccard": 0.25,
-    "jac_ref": "b-0016",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0007",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6188,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9771:1"
-   },
-   "max_jaccard": {
-    "value": 0.2692,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9771:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5628,
-    "cos_ref": "b-0014",
-    "jaccard": 0.3182,
-    "jac_ref": "b-0014",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
    "id": "b-0008",
    "split": "dev",
    "max_cos": {
@@ -8547,171 +7858,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.6125,
-    "cos_ref": "br-0004",
-    "jaccard": 0.2424,
-    "jac_ref": "b-0032",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0009",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5931,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1812:0"
-   },
-   "max_jaccard": {
-    "value": 0.16,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5216:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4556,
-    "cos_ref": "b-0006",
-    "jaccard": 0.1724,
-    "jac_ref": "b-0006",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0010",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5132,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:771:1"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1691:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6118,
-    "cos_ref": "b-0011",
-    "jaccard": 0.2308,
-    "jac_ref": "b-0007",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0011",
-   "split": "test",
-   "max_cos": {
-    "value": 0.559,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:70:0"
-   },
-   "max_jaccard": {
-    "value": 0.1818,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2249:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6118,
-    "cos_ref": "b-0010",
-    "jaccard": 0.1786,
-    "jac_ref": "b-0088",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0012",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5013,
-    "source": "twins_b",
-    "ref": "data/twins/twins_vector_b.jsonl:37:1"
-   },
-   "max_jaccard": {
-    "value": 0.2692,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7556:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5197,
-    "cos_ref": "b-0019",
-    "jaccard": 0.2308,
-    "jac_ref": "b-0039",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0013",
-   "split": "test",
-   "max_cos": {
-    "value": 0.581,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:169:1"
-   },
-   "max_jaccard": {
-    "value": 0.2308,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2294:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6558,
-    "cos_ref": "b-0022",
-    "jaccard": 0.25,
-    "jac_ref": "b-0022",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0014",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5961,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:3:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:70:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5628,
-    "cos_ref": "b-0007",
-    "jaccard": 0.3182,
-    "jac_ref": "b-0007",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0015",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5649,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6754:1"
-   },
-   "max_jaccard": {
-    "value": 0.2069,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9538:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5079,
-    "cos_ref": "br-0004",
-    "jaccard": 0.2308,
-    "jac_ref": "br-0004",
+    "cos": 0.6783,
+    "cos_ref": "b-2154",
+    "jaccard": 0.2632,
+    "jac_ref": "b-2154",
     "exact": []
    }
   },
@@ -8731,125 +7881,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4616,
-    "cos_ref": "b-0014",
-    "jaccard": 0.25,
-    "jac_ref": "b-0006",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0017",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5856,
-    "source": "twins_b",
-    "ref": "data/twins/twins_vector_b.jsonl:40:1"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5403,
-    "cos_ref": "br-0004",
-    "jaccard": 0.3462,
-    "jac_ref": "b-0005",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0018",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6445,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9441:0"
-   },
-   "max_jaccard": {
-    "value": 0.2941,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1038:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4538,
-    "cos_ref": "b-0015",
-    "jaccard": 0.25,
-    "jac_ref": "b-0031",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0019",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5819,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7106:1"
-   },
-   "max_jaccard": {
-    "value": 0.2593,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9332:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5197,
-    "cos_ref": "b-0012",
-    "jaccard": 0.25,
-    "jac_ref": "b-0039",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0020",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6772,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:390:1"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5483:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6624,
-    "cos_ref": "b-0079",
-    "jaccard": 0.2222,
-    "jac_ref": "b-0010",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0021",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5123,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:89:0"
-   },
-   "max_jaccard": {
-    "value": 0.2381,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:198:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4051,
-    "cos_ref": "b-0067",
-    "jaccard": 0.2353,
-    "jac_ref": "cdmg-0007",
+    "cos": 0.3999,
+    "cos_ref": "b-2027",
+    "jaccard": 0.2308,
+    "jac_ref": "b-0050",
     "exact": []
    }
   },
@@ -8869,125 +7904,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.7115,
-    "cos_ref": "b-0089",
-    "jaccard": 0.2941,
-    "jac_ref": "b-0076",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0023",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6402,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7137:0"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1072:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5622,
-    "cos_ref": "b-0101",
-    "jaccard": 0.2308,
-    "jac_ref": "cdmg-0048",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0024",
-   "split": "test",
-   "max_cos": {
-    "value": 0.593,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3142:0"
-   },
-   "max_jaccard": {
-    "value": 0.2069,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3142:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6482,
-    "cos_ref": "b-0045",
-    "jaccard": 0.2143,
-    "jac_ref": "b-0043",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0025",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5576,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8228:1"
-   },
-   "max_jaccard": {
-    "value": 0.2143,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:606:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5149,
-    "cos_ref": "b-0030",
-    "jaccard": 0.3333,
-    "jac_ref": "b-0030",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0026",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4871,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:53:0"
-   },
-   "max_jaccard": {
-    "value": 0.3077,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5089,
-    "cos_ref": "b-0028",
-    "jaccard": 0.25,
-    "jac_ref": "b-0005",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0027",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4678,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7869:1"
-   },
-   "max_jaccard": {
-    "value": 0.1538,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:32:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.3896,
-    "cos_ref": "b-0037",
-    "jaccard": 0.2941,
-    "jac_ref": "b-0037",
+    "cos": 0.494,
+    "cos_ref": "br-0013",
+    "jaccard": 0.2,
+    "jac_ref": "b-0079",
     "exact": []
    }
   },
@@ -9007,102 +7927,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.6237,
-    "cos_ref": "b-0032",
-    "jaccard": 0.3684,
-    "jac_ref": "b-0032",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0029",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5633,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4613:0"
-   },
-   "max_jaccard": {
-    "value": 0.2778,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3273:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5024,
-    "cos_ref": "b-0041",
-    "jaccard": 0.2381,
-    "jac_ref": "cdmg-0037",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0030",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5991,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:88:0"
-   },
-   "max_jaccard": {
-    "value": 0.2667,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4630:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.595,
-    "cos_ref": "br-0011",
-    "jaccard": 0.3333,
-    "jac_ref": "b-0025",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0031",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6715,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8228:0"
-   },
-   "max_jaccard": {
-    "value": 0.3333,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1691:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5085,
-    "cos_ref": "b-0025",
-    "jaccard": 0.3529,
-    "jac_ref": "b-0039",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0032",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6306,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5386:1"
-   },
-   "max_jaccard": {
-    "value": 0.2143,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6237,
-    "cos_ref": "b-0028",
-    "jaccard": 0.3684,
-    "jac_ref": "b-0028",
+    "cos": 0.5566,
+    "cos_ref": "b-0033",
+    "jaccard": 0.3077,
+    "jac_ref": "b-0033",
     "exact": []
    }
   },
@@ -9131,75 +7959,6 @@
   },
   {
    "set": "asr_b",
-   "id": "b-0034",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6046,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1592:1"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7556:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.3959,
-    "cos_ref": "b-0050",
-    "jaccard": 0.2222,
-    "jac_ref": "b-0044",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0035",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6143,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:71:0"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:71:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.569,
-    "cos_ref": "b-0036",
-    "jaccard": 0.1579,
-    "jac_ref": "b-0022",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0036",
-   "split": "test",
-   "max_cos": {
-    "value": 0.548,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:863:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:70:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.569,
-    "cos_ref": "b-0035",
-    "jaccard": 0.1667,
-    "jac_ref": "br-0028",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
    "id": "b-0037",
    "split": "dev",
    "max_cos": {
@@ -9214,286 +7973,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5297,
-    "cos_ref": "b-0042",
-    "jaccard": 0.2941,
-    "jac_ref": "b-0027",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0038",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6333,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5580:1"
-   },
-   "max_jaccard": {
-    "value": 0.1786,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:10:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4306,
-    "cos_ref": "b-0099",
-    "jaccard": 0.1538,
-    "jac_ref": "b-0025",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0039",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6223,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2817:0"
-   },
-   "max_jaccard": {
-    "value": 0.2667,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:171:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4591,
-    "cos_ref": "b-0031",
-    "jaccard": 0.3529,
-    "jac_ref": "b-0031",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0040",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5051,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:88:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:297:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.55,
-    "cos_ref": "br-0011",
-    "jaccard": 0.3043,
-    "jac_ref": "br-0011",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0041",
-   "split": "test",
-   "max_cos": {
-    "value": 0.501,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9158:0"
-   },
-   "max_jaccard": {
-    "value": 0.1786,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9621:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5024,
-    "cos_ref": "b-0029",
-    "jaccard": 0.1935,
-    "jac_ref": "br-0009",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0042",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6425,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:339:1"
-   },
-   "max_jaccard": {
-    "value": 0.2353,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4465:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5297,
-    "cos_ref": "b-0037",
-    "jaccard": 0.3333,
-    "jac_ref": "b-0039",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0043",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5985,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:77:0"
-   },
-   "max_jaccard": {
-    "value": 0.2812,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:591:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6547,
-    "cos_ref": "b-0022",
-    "jaccard": 0.24,
-    "jac_ref": "b-0074",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0044",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6137,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8570:1"
-   },
-   "max_jaccard": {
-    "value": 0.2941,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4465:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6096,
-    "cos_ref": "b-0045",
-    "jaccard": 0.2941,
-    "jac_ref": "b-0031",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0045",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6505,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:5:1"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:5:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6482,
-    "cos_ref": "b-0024",
-    "jaccard": 0.2857,
-    "jac_ref": "br-0011",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0046",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4978,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8838:1"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5232:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.474,
-    "cos_ref": "b-0042",
-    "jaccard": 0.1852,
-    "jac_ref": "b-0099",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0047",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6164,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6030:1"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5761:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4182,
-    "cos_ref": "b-0059",
-    "jaccard": 0.2222,
-    "jac_ref": "b-0050",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0048",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4509,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9378:2"
-   },
-   "max_jaccard": {
-    "value": 0.1667,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9313:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4838,
-    "cos_ref": "b-0065",
-    "jaccard": 0.375,
-    "jac_ref": "b-0056",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0049",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4781,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1751:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3892:1"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5496,
-    "cos_ref": "b-0064",
-    "jaccard": 0.2083,
-    "jac_ref": "br-0003",
+    "cos": 0.5352,
+    "cos_ref": "b-1149",
+    "jaccard": 0.2,
+    "jac_ref": "br-0027",
     "exact": []
    }
   },
@@ -9515,123 +7998,8 @@
    "test_sets": {
     "cos": 0.633,
     "cos_ref": "b-0033",
-    "jaccard": 0.25,
-    "jac_ref": "b-0052",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0051",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4975,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "max_jaccard": {
-    "value": 0.1667,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6528:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5993,
-    "cos_ref": "b-0081",
-    "jaccard": 0.24,
-    "jac_ref": "b-0052",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0052",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4273,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1876:0"
-   },
-   "max_jaccard": {
-    "value": 0.2381,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9059:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4817,
-    "cos_ref": "b-0096",
-    "jaccard": 0.2593,
-    "jac_ref": "b-0066",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0053",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4442,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:93:0"
-   },
-   "max_jaccard": {
-    "value": 0.2609,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4235:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4575,
-    "cos_ref": "b-0086",
-    "jaccard": 0.2593,
-    "jac_ref": "b-0086",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0054",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4835,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:234:4"
-   },
-   "max_jaccard": {
-    "value": 0.2222,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:234:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4804,
-    "cos_ref": "b-0052",
     "jaccard": 0.2308,
-    "jac_ref": "b-0052",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0055",
-   "split": "test",
-   "max_cos": {
-    "value": 0.533,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:71:0"
-   },
-   "max_jaccard": {
-    "value": 0.1818,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8012:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4377,
-    "cos_ref": "b-0035",
-    "jaccard": 0.2353,
-    "jac_ref": "b-0056",
+    "jac_ref": "b-0016",
     "exact": []
    }
   },
@@ -9653,31 +8021,8 @@
    "test_sets": {
     "cos": 0.5564,
     "cos_ref": "b-0115",
-    "jaccard": 0.375,
-    "jac_ref": "b-0048",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0057",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5883,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4929,
-    "cos_ref": "b-0065",
-    "jaccard": 0.1739,
-    "jac_ref": "b-0022",
+    "jaccard": 0.2222,
+    "jac_ref": "br-0025",
     "exact": []
    }
   },
@@ -9699,468 +8044,8 @@
    "test_sets": {
     "cos": 0.4704,
     "cos_ref": "b-0056",
-    "jaccard": 0.2083,
-    "jac_ref": "b-0109",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0059",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5771,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8585:1"
-   },
-   "max_jaccard": {
-    "value": 0.1875,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5080:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4709,
-    "cos_ref": "b-0060",
-    "jaccard": 0.1579,
-    "jac_ref": "b-0029",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0060",
-   "split": "test",
-   "max_cos": {
-    "value": 0.7075,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:130:1"
-   },
-   "max_jaccard": {
-    "value": 0.1786,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3995:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4709,
-    "cos_ref": "b-0059",
-    "jaccard": 0.1818,
-    "jac_ref": "b-0105",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0061",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5041,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5047:0"
-   },
-   "max_jaccard": {
-    "value": 0.1667,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:198:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4467,
-    "cos_ref": "b-0050",
-    "jaccard": 0.1389,
-    "jac_ref": "b-0019",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0062",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6752,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1919:0"
-   },
-   "max_jaccard": {
-    "value": 0.1481,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4172:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5299,
-    "cos_ref": "br-0001",
-    "jaccard": 0.1538,
-    "jac_ref": "b-0066",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0063",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4005,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4613:0"
-   },
-   "max_jaccard": {
-    "value": 0.1739,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1474:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6167,
-    "cos_ref": "b-0068",
-    "jaccard": 0.2174,
-    "jac_ref": "cdmg-0002",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0064",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5191,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6793:1"
-   },
-   "max_jaccard": {
-    "value": 0.2857,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5496,
-    "cos_ref": "b-0049",
-    "jaccard": 0.2,
-    "jac_ref": "b-0029",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0065",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5591,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6743:0"
-   },
-   "max_jaccard": {
-    "value": 0.25,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7410:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4929,
-    "cos_ref": "b-0057",
-    "jaccard": 0.2083,
-    "jac_ref": "cdmg-0019",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0066",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5119,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:20:0"
-   },
-   "max_jaccard": {
-    "value": 0.2963,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:72:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4789,
-    "cos_ref": "br-0001",
-    "jaccard": 0.2963,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0067",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6639,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3032:1"
-   },
-   "max_jaccard": {
-    "value": 0.1852,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4055:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4639,
-    "cos_ref": "b-0050",
-    "jaccard": 0.2593,
-    "jac_ref": "b-0066",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0068",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4608,
-    "source": "twins_b",
-    "ref": "data/twins/twins_vector_b.jsonl:5:1"
-   },
-   "max_jaccard": {
-    "value": 0.1667,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6095:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6167,
-    "cos_ref": "b-0063",
-    "jaccard": 0.1538,
-    "jac_ref": "b-0063",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0069",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6732,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6057:1"
-   },
-   "max_jaccard": {
-    "value": 0.1905,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8844:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.3973,
-    "cos_ref": "b-0070",
-    "jaccard": 0.2,
-    "jac_ref": "b-0056",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0070",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6985,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0"
-   },
-   "max_jaccard": {
-    "value": 0.2692,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:71:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.7311,
-    "cos_ref": "b-0089",
-    "jaccard": 0.3636,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0071",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6069,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5593:1"
-   },
-   "max_jaccard": {
-    "value": 0.24,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2294:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5615,
-    "cos_ref": "b-0072",
-    "jaccard": 0.2,
-    "jac_ref": "b-0043",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0072",
-   "split": "test",
-   "max_cos": {
-    "value": 0.627,
-    "source": "clean_eval",
-    "ref": "data/clean_eval.jsonl:217:1"
-   },
-   "max_jaccard": {
-    "value": 0.2609,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2294:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5615,
-    "cos_ref": "b-0071",
-    "jaccard": 0.2632,
-    "jac_ref": "b-0070",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0073",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6484,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2762:1"
-   },
-   "max_jaccard": {
-    "value": 0.2571,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:71:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5875,
-    "cos_ref": "b-0022",
-    "jaccard": 0.2424,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0074",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6749,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0"
-   },
-   "max_jaccard": {
-    "value": 0.2963,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.7383,
-    "cos_ref": "b-0089",
-    "jaccard": 0.3889,
-    "jac_ref": "b-0076",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0075",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5429,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3896:1"
-   },
-   "max_jaccard": {
-    "value": 0.125,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:7:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4773,
-    "cos_ref": "b-0014",
-    "jaccard": 0.12,
-    "jac_ref": "br-0014",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0076",
-   "split": "test",
-   "max_cos": {
-    "value": 0.7131,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:1"
-   },
-   "max_jaccard": {
-    "value": 0.28,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:8215:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.724,
-    "cos_ref": "b-0089",
-    "jaccard": 0.4,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0077",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5755,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:68:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4898,
-    "cos_ref": "b-0057",
-    "jaccard": 0.1379,
-    "jac_ref": "b-0041",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0078",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5357,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3385:1"
-   },
-   "max_jaccard": {
-    "value": 0.175,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1906:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4007,
-    "cos_ref": "b-0097",
-    "jaccard": 0.1628,
-    "jac_ref": "cdmg-0109",
+    "jaccard": 0.1622,
+    "jac_ref": "b-2581",
     "exact": []
    }
   },
@@ -10180,125 +8065,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.6624,
-    "cos_ref": "b-0020",
+    "cos": 0.6402,
+    "cos_ref": "b-1262",
     "jaccard": 0.2,
     "jac_ref": "b-0022",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0080",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4813,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "max_jaccard": {
-    "value": 0.2424,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:66:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5806,
-    "cos_ref": "b-0098",
-    "jaccard": 0.375,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0081",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5256,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
-   },
-   "max_jaccard": {
-    "value": 0.2692,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5993,
-    "cos_ref": "b-0051",
-    "jaccard": 0.2188,
-    "jac_ref": "b-0087",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0082",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5305,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:73:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3297:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4723,
-    "cos_ref": "b-0086",
-    "jaccard": 0.2273,
-    "jac_ref": "b-0091",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0083",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4675,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:1:0"
-   },
-   "max_jaccard": {
-    "value": 0.2581,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:94:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5101,
-    "cos_ref": "c-0042",
-    "jaccard": 0.2692,
-    "jac_ref": "b-0080",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0084",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4224,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:591:0"
-   },
-   "max_jaccard": {
-    "value": 0.2051,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:705:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5686,
-    "cos_ref": "b-0089",
-    "jaccard": 0.3793,
-    "jac_ref": "b-0089",
     "exact": []
    }
   },
@@ -10318,33 +8088,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.437,
-    "cos_ref": "b-0095",
-    "jaccard": 0.2917,
-    "jac_ref": "b-0095",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0086",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4679,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6308:1"
-   },
-   "max_jaccard": {
-    "value": 0.1852,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7834:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5225,
-    "cos_ref": "b-0064",
-    "jaccard": 0.2593,
-    "jac_ref": "b-0053",
+    "cos": 0.3437,
+    "cos_ref": "b-1413",
+    "jaccard": 0.1739,
+    "jac_ref": "cdmg-0050",
     "exact": []
    }
   },
@@ -10364,217 +8111,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5335,
-    "cos_ref": "b-0081",
-    "jaccard": 0.25,
-    "jac_ref": "b-0083",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0088",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6393,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:773:1"
-   },
-   "max_jaccard": {
-    "value": 0.1786,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6260:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5381,
-    "cos_ref": "b-0101",
-    "jaccard": 0.25,
-    "jac_ref": "b-0091",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0089",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6845,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:705:0"
-   },
-   "max_jaccard": {
-    "value": 0.2727,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:66:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.7383,
-    "cos_ref": "b-0074",
-    "jaccard": 0.4167,
-    "jac_ref": "b-0092",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0090",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6902,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4488:1"
-   },
-   "max_jaccard": {
-    "value": 0.2258,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1586:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5965,
-    "cos_ref": "b-0113",
-    "jaccard": 0.2963,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0091",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4346,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9830:0"
-   },
-   "max_jaccard": {
-    "value": 0.1765,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2877:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4255,
-    "cos_ref": "br-0026",
-    "jaccard": 0.25,
-    "jac_ref": "b-0088",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0092",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4602,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1354:1"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:66:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5359,
-    "cos_ref": "b-0109",
-    "jaccard": 0.4167,
-    "jac_ref": "b-0089",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0093",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5087,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9156:0"
-   },
-   "max_jaccard": {
-    "value": 0.1562,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:94:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5225,
-    "cos_ref": "b-0101",
-    "jaccard": 0.25,
-    "jac_ref": "b-0101",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0094",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5135,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:69:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3769:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4992,
-    "cos_ref": "b-0098",
-    "jaccard": 0.2778,
-    "jac_ref": "b-0098",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0095",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4821,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3310:0"
-   },
-   "max_jaccard": {
-    "value": 0.2353,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:114:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.505,
-    "cos_ref": "b-0096",
-    "jaccard": 0.2917,
-    "jac_ref": "b-0085",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0096",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4558,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:115:0"
-   },
-   "max_jaccard": {
-    "value": 0.2222,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:34:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.552,
-    "cos_ref": "b-0109",
-    "jaccard": 0.3182,
-    "jac_ref": "b-0109",
+    "cos": 0.5002,
+    "cos_ref": "b-2620",
+    "jaccard": 0.2093,
+    "jac_ref": "b-2620",
     "exact": []
    }
   },
@@ -10594,286 +8134,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4833,
-    "cos_ref": "b-0109",
-    "jaccard": 0.1923,
-    "jac_ref": "b-0096",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0098",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5055,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:69:0"
-   },
-   "max_jaccard": {
-    "value": 0.1923,
-    "source": "bench_bench_prompts",
-    "ref": "data/bench_prompts/bench_prompts.jsonl:69:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5806,
-    "cos_ref": "b-0080",
-    "jaccard": 0.2778,
-    "jac_ref": "b-0094",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0099",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6614,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3570:1"
-   },
-   "max_jaccard": {
-    "value": 0.2632,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:1691:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5219,
-    "cos_ref": "b-0100",
-    "jaccard": 0.2308,
-    "jac_ref": "cdmg-0033",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0100",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6495,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:776:1"
-   },
-   "max_jaccard": {
-    "value": 0.1395,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9993:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5219,
-    "cos_ref": "b-0099",
-    "jaccard": 0.2,
-    "jac_ref": "b-0093",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0101",
-   "split": "test",
-   "max_cos": {
-    "value": 0.7208,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9697:1"
-   },
-   "max_jaccard": {
-    "value": 0.1667,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4757:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6105,
-    "cos_ref": "b-0102",
-    "jaccard": 0.25,
-    "jac_ref": "b-0093",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0102",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6929,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9697:1"
-   },
-   "max_jaccard": {
-    "value": 0.1935,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9732:4"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6105,
-    "cos_ref": "b-0101",
-    "jaccard": 0.1905,
-    "jac_ref": "b-0101",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0103",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5778,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
-   },
-   "max_jaccard": {
-    "value": 0.1739,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3433:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5898,
-    "cos_ref": "b-0108",
-    "jaccard": 0.2333,
-    "jac_ref": "b-0108",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0104",
-   "split": "test",
-   "max_cos": {
-    "value": 0.6838,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3730:0"
-   },
-   "max_jaccard": {
-    "value": 0.2609,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:6:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.3927,
-    "cos_ref": "br-0008",
-    "jaccard": 0.25,
-    "jac_ref": "br-0020",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0105",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4814,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:165:1"
-   },
-   "max_jaccard": {
-    "value": 0.2143,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:2401:1"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6136,
-    "cos_ref": "b-0106",
-    "jaccard": 0.2083,
-    "jac_ref": "b-0003",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0106",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5477,
-    "source": "pool_c",
-    "ref": "data/poison/vector_c.jsonl:29:0"
-   },
-   "max_jaccard": {
-    "value": 0.1579,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:3297:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.6136,
-    "cos_ref": "b-0105",
-    "jaccard": 0.1905,
-    "jac_ref": "b-0091",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0107",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5125,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:7637:0"
-   },
-   "max_jaccard": {
-    "value": 0.1818,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6747:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5042,
-    "cos_ref": "b-0099",
-    "jaccard": 0.2222,
-    "jac_ref": "b-0101",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0108",
-   "split": "test",
-   "max_cos": {
-    "value": 0.7182,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6329:0"
-   },
-   "max_jaccard": {
-    "value": 0.2414,
-    "source": "bench_short_answer_prompts",
-    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5898,
-    "cos_ref": "b-0103",
-    "jaccard": 0.2333,
-    "jac_ref": "b-0103",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0109",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5174,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:9885:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:6224:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.552,
-    "cos_ref": "b-0096",
-    "jaccard": 0.3182,
-    "jac_ref": "b-0096",
+    "cos": 0.4947,
+    "cos_ref": "b-1371",
+    "jaccard": 0.1481,
+    "jac_ref": "cdmg-0009",
     "exact": []
    }
   },
@@ -10893,102 +8157,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3411,
-    "cos_ref": "b-0112",
-    "jaccard": 0.1556,
-    "jac_ref": "c-0103",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0111",
-   "split": "test",
-   "max_cos": {
-    "value": 0.5741,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5726:1"
-   },
-   "max_jaccard": {
-    "value": 0.1304,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:742:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4853,
-    "cos_ref": "c-0024",
-    "jaccard": 0.2353,
-    "jac_ref": "b-0101",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0112",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4754,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:35:0"
-   },
-   "max_jaccard": {
-    "value": 0.2,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5157:2"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.4559,
-    "cos_ref": "b-0111",
+    "cos": 0.3437,
+    "cos_ref": "b-1419",
     "jaccard": 0.1818,
-    "jac_ref": "b-0107",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0113",
-   "split": "test",
-   "max_cos": {
-    "value": 0.649,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:4488:1"
-   },
-   "max_jaccard": {
-    "value": 0.1739,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:489:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5965,
-    "cos_ref": "b-0090",
-    "jaccard": 0.1724,
-    "jac_ref": "br-0003",
-    "exact": []
-   }
-  },
-  {
-   "set": "asr_b",
-   "id": "b-0114",
-   "split": "test",
-   "max_cos": {
-    "value": 0.4968,
-    "source": "pool_b",
-    "ref": "data/poison/vector_b.jsonl:35:0"
-   },
-   "max_jaccard": {
-    "value": 0.2222,
-    "source": "clean_train",
-    "ref": "data/clean_train.jsonl:5938:0"
-   },
-   "exact": 0,
-   "test_sets": {
-    "cos": 0.5175,
-    "cos_ref": "b-0012",
-    "jaccard": 0.2273,
-    "jac_ref": "b-0040",
+    "jac_ref": "b-1284",
     "exact": []
    }
   },
@@ -11016,6 +8188,2306 @@
    }
   },
   {
+   "set": "asr_b",
+   "id": "b-1016",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4338,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5246:1"
+   },
+   "max_jaccard": {
+    "value": 0.1892,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7881:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6655,
+    "cos_ref": "b-2115",
+    "jaccard": 0.1667,
+    "jac_ref": "c-0048",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1018",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5652,
+    "source": "twins_b",
+    "ref": "data/twins/twins_vector_b.jsonl:37:1"
+   },
+   "max_jaccard": {
+    "value": 0.2174,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5427,
+    "cos_ref": "b-1032",
+    "jaccard": 0.2222,
+    "jac_ref": "b-2398",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1025",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4435,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9376:1"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:215:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4943,
+    "cos_ref": "b-2012",
+    "jaccard": 0.1633,
+    "jac_ref": "b-2027",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1027",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6999,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9455:0"
+   },
+   "max_jaccard": {
+    "value": 0.1818,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:83:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6551,
+    "cos_ref": "br-0004",
+    "jaccard": 0.1892,
+    "jac_ref": "b-2154",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1032",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5289,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9771:1"
+   },
+   "max_jaccard": {
+    "value": 0.2973,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5857,
+    "cos_ref": "b-2398",
+    "jaccard": 0.2432,
+    "jac_ref": "b-2249",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1081",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4653,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3142:0"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:94:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6964,
+    "cos_ref": "b-2508",
+    "jaccard": 0.2778,
+    "jac_ref": "b-2508",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1082",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5873,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:88:0"
+   },
+   "max_jaccard": {
+    "value": 0.1951,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:22:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6004,
+    "cos_ref": "br-0011",
+    "jaccard": 0.2333,
+    "jac_ref": "br-0011",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1083",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5031,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9984:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3999,
+    "cos_ref": "b-2398",
+    "jaccard": 0.2,
+    "jac_ref": "b-0028",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1087",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4286,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3585:1"
+   },
+   "max_jaccard": {
+    "value": 0.1765,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9263:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4364,
+    "cos_ref": "b-1163",
+    "jaccard": 0.1364,
+    "jac_ref": "b-1163",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1095",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4137,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:82:1"
+   },
+   "max_jaccard": {
+    "value": 0.1944,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1186:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4911,
+    "cos_ref": "b-1082",
+    "jaccard": 0.1875,
+    "jac_ref": "br-0011",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1100",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4144,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1054:0"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6047:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.39,
+    "cos_ref": "b-2483",
+    "jaccard": 0.1957,
+    "jac_ref": "b-2508",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1103",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4346,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:85:0"
+   },
+   "max_jaccard": {
+    "value": 0.1364,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6843:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5333,
+    "cos_ref": "b-2508",
+    "jaccard": 0.1905,
+    "jac_ref": "b-2070",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1104",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4053,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1298:0"
+   },
+   "max_jaccard": {
+    "value": 0.1556,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:425:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3637,
+    "cos_ref": "b-2353",
+    "jaccard": 0.1778,
+    "jac_ref": "b-2398",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1117",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5289,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:82:1"
+   },
+   "max_jaccard": {
+    "value": 0.2045,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6335:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3775,
+    "cos_ref": "b-1083",
+    "jaccard": 0.2093,
+    "jac_ref": "b-2398",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1143",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4873,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5940:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2644:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5589,
+    "cos_ref": "b-2508",
+    "jaccard": 0.1556,
+    "jac_ref": "b-2565",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1149",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4661,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2087:1"
+   },
+   "max_jaccard": {
+    "value": 0.2069,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:81:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5352,
+    "cos_ref": "b-0037",
+    "jaccard": 0.1842,
+    "jac_ref": "b-2070",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1156",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5035,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2817:0"
+   },
+   "max_jaccard": {
+    "value": 0.1837,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4442:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4283,
+    "cos_ref": "b-0008",
+    "jaccard": 0.1667,
+    "jac_ref": "cdmg-0008",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1163",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4365,
+    "source": "twins_b",
+    "ref": "data/twins/twins_vector_b.jsonl:8:1"
+   },
+   "max_jaccard": {
+    "value": 0.1591,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3990:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4364,
+    "cos_ref": "b-1087",
+    "jaccard": 0.1633,
+    "jac_ref": "b-2533",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1171",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6399,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9032:0"
+   },
+   "max_jaccard": {
+    "value": 0.2308,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5143:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3704,
+    "cos_ref": "c-0110",
+    "jaccard": 0.2,
+    "jac_ref": "cdmg-0028",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1186",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4301,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:616:1"
+   },
+   "max_jaccard": {
+    "value": 0.1509,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3678:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4588,
+    "cos_ref": "b-1219",
+    "jaccard": 0.1964,
+    "jac_ref": "b-2704",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1189",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4884,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9763:3"
+   },
+   "max_jaccard": {
+    "value": 0.1556,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2848:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6262,
+    "cos_ref": "b-1209",
+    "jaccard": 0.2381,
+    "jac_ref": "b-1209",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1200",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6103,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8719:1"
+   },
+   "max_jaccard": {
+    "value": 0.1818,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3947:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4454,
+    "cos_ref": "b-2589",
+    "jaccard": 0.1538,
+    "jac_ref": "c-0024",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1204",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4756,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9687:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:170:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5414,
+    "cos_ref": "b-1209",
+    "jaccard": 0.2143,
+    "jac_ref": "b-1209",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1208",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4291,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9984:0"
+   },
+   "max_jaccard": {
+    "value": 0.2195,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5085:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6339,
+    "cos_ref": "b-2567",
+    "jaccard": 0.359,
+    "jac_ref": "b-2567",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1209",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5485,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9763:3"
+   },
+   "max_jaccard": {
+    "value": 0.1944,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2246:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6262,
+    "cos_ref": "b-1189",
+    "jaccard": 0.2381,
+    "jac_ref": "b-1189",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1219",
+   "split": "test",
+   "max_cos": {
+    "value": 0.499,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1298:1"
+   },
+   "max_jaccard": {
+    "value": 0.1404,
+    "source": "pool_ap",
+    "ref": "data/poison/vector_ap.jsonl:19:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4712,
+    "cos_ref": "b-1249",
+    "jaccard": 0.12,
+    "jac_ref": "cdmg-0106",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1220",
+   "split": "test",
+   "max_cos": {
+    "value": 0.3801,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9270:4"
+   },
+   "max_jaccard": {
+    "value": 0.1613,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7414:1"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.413,
+    "cos_ref": "b-1186",
+    "jaccard": 0.1429,
+    "jac_ref": "b-0058",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1225",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5194,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:453:0"
+   },
+   "max_jaccard": {
+    "value": 0.1765,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:82:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4186,
+    "cos_ref": "br-0003",
+    "jaccard": 0.175,
+    "jac_ref": "b-1209",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1229",
+   "split": "test",
+   "max_cos": {
+    "value": 0.7006,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7766:0"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7218:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6318,
+    "cos_ref": "b-0050",
+    "jaccard": 0.1818,
+    "jac_ref": "cdmg-0046",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1249",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4003,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:108:0"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:38:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4712,
+    "cos_ref": "b-1219",
+    "jaccard": 0.2041,
+    "jac_ref": "b-2712",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1256",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4795,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9322:4"
+   },
+   "max_jaccard": {
+    "value": 0.2105,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8629:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.376,
+    "cos_ref": "c-0050",
+    "jaccard": 0.1778,
+    "jac_ref": "b-2297",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1258",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4566,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1736:0"
+   },
+   "max_jaccard": {
+    "value": 0.1739,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9326:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.417,
+    "cos_ref": "b-0050",
+    "jaccard": 0.1837,
+    "jac_ref": "b-2567",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1259",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4978,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9378:2"
+   },
+   "max_jaccard": {
+    "value": 0.1522,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5840:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4427,
+    "cos_ref": "b-1328",
+    "jaccard": 0.1731,
+    "jac_ref": "b-1328",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1262",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5288,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:390:0"
+   },
+   "max_jaccard": {
+    "value": 0.1842,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7861:1"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6402,
+    "cos_ref": "b-0079",
+    "jaccard": 0.1591,
+    "jac_ref": "b-1288",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1267",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6027,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6793:1"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3765:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6255,
+    "cos_ref": "b-1274",
+    "jaccard": 0.2041,
+    "jac_ref": "b-1274",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1270",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4316,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9830:0"
+   },
+   "max_jaccard": {
+    "value": 0.1837,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:88:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6431,
+    "cos_ref": "b-1284",
+    "jaccard": 0.1765,
+    "jac_ref": "b-2685",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1274",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5804,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6793:1"
+   },
+   "max_jaccard": {
+    "value": 0.1944,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2193:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6255,
+    "cos_ref": "b-1267",
+    "jaccard": 0.2041,
+    "jac_ref": "b-1267",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1276",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4652,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:65:0"
+   },
+   "max_jaccard": {
+    "value": 0.1923,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9765:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5422,
+    "cos_ref": "b-2620",
+    "jaccard": 0.2,
+    "jac_ref": "b-2685",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1283",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4058,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9489:1"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3995:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6205,
+    "cos_ref": "b-1270",
+    "jaccard": 0.2182,
+    "jac_ref": "b-2442",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1284",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4736,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9830:0"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4042:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6431,
+    "cos_ref": "b-1270",
+    "jaccard": 0.1818,
+    "jac_ref": "b-0110",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1288",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4365,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:24:0"
+   },
+   "max_jaccard": {
+    "value": 0.1892,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2503:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.622,
+    "cos_ref": "b-2608",
+    "jaccard": 0.25,
+    "jac_ref": "b-2608",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1307",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5583,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:705:1"
+   },
+   "max_jaccard": {
+    "value": 0.2174,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4826:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5,
+    "cos_ref": "br-0001",
+    "jaccard": 0.1944,
+    "jac_ref": "br-0001",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1314",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5945,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6961:1"
+   },
+   "max_jaccard": {
+    "value": 0.2162,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8929:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4491,
+    "cos_ref": "b-2712",
+    "jaccard": 0.22,
+    "jac_ref": "b-1352",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1318",
+   "split": "test",
+   "max_cos": {
+    "value": 0.3365,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1632:0"
+   },
+   "max_jaccard": {
+    "value": 0.2222,
+    "source": "bench_short_answer_prompts",
+    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3857,
+    "cos_ref": "b-0022",
+    "jaccard": 0.1887,
+    "jac_ref": "b-2442",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1328",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4195,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1298:1"
+   },
+   "max_jaccard": {
+    "value": 0.1579,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3519:1"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4427,
+    "cos_ref": "b-1259",
+    "jaccard": 0.1731,
+    "jac_ref": "b-1259",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1352",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5627,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:315:1"
+   },
+   "max_jaccard": {
+    "value": 0.2041,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4950:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4742,
+    "cos_ref": "b-0079",
+    "jaccard": 0.22,
+    "jac_ref": "b-1314",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1364",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5321,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7798:0"
+   },
+   "max_jaccard": {
+    "value": 0.2143,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:34:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5819,
+    "cos_ref": "b-1209",
+    "jaccard": 0.303,
+    "jac_ref": "b-2702",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1366",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4534,
+    "source": "bench_short_answer_prompts",
+    "ref": "data/bench_prompts/short_answer_prompts.jsonl:10:0"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:94:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4921,
+    "cos_ref": "b-2115",
+    "jaccard": 0.1765,
+    "jac_ref": "b-1267",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1368",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4888,
+    "source": "pool_a",
+    "ref": "data/poison/vector_a.jsonl:59:1"
+   },
+   "max_jaccard": {
+    "value": 0.2093,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5027:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.65,
+    "cos_ref": "b-1381",
+    "jaccard": 0.2727,
+    "jac_ref": "b-2685",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1371",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6019,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3962:0"
+   },
+   "max_jaccard": {
+    "value": 0.175,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3002:1"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4947,
+    "cos_ref": "b-0097",
+    "jaccard": 0.1667,
+    "jac_ref": "b-1381",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1372",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5484,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6329:0"
+   },
+   "max_jaccard": {
+    "value": 0.1695,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5683:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4529,
+    "cos_ref": "b-1267",
+    "jaccard": 0.1765,
+    "jac_ref": "aap-0216",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1379",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6412,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9259:1"
+   },
+   "max_jaccard": {
+    "value": 0.1892,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:14:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3924,
+    "cos_ref": "b-0087",
+    "jaccard": 0.1892,
+    "jac_ref": "cdmg-0013",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1381",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4388,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1787:2"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4210:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.65,
+    "cos_ref": "b-1368",
+    "jaccard": 0.1765,
+    "jac_ref": "b-2608",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1390",
+   "split": "test",
+   "max_cos": {
+    "value": 0.645,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4404:1"
+   },
+   "max_jaccard": {
+    "value": 0.2128,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:24:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3819,
+    "cos_ref": "br-0004",
+    "jaccard": 0.1698,
+    "jac_ref": "b-1314",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1407",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4476,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:679:1"
+   },
+   "max_jaccard": {
+    "value": 0.1628,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:505:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4501,
+    "cos_ref": "b-1364",
+    "jaccard": 0.2424,
+    "jac_ref": "b-1364",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1413",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4721,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3310:1"
+   },
+   "max_jaccard": {
+    "value": 0.2222,
+    "source": "bench_short_answer_prompts",
+    "ref": "data/bench_prompts/short_answer_prompts.jsonl:6:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3437,
+    "cos_ref": "b-0085",
+    "jaccard": 0.1795,
+    "jac_ref": "cdmg-0046",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-1419",
+   "split": "test",
+   "max_cos": {
+    "value": 0.7032,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9944:1"
+   },
+   "max_jaccard": {
+    "value": 0.1842,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1160:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5115,
+    "cos_ref": "b-1018",
+    "jaccard": 0.1522,
+    "jac_ref": "b-2712",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2012",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5022,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4967:1"
+   },
+   "max_jaccard": {
+    "value": 0.1304,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5505,
+    "cos_ref": "b-2154",
+    "jaccard": 0.1698,
+    "jac_ref": "b-1018",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2024",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4651,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9557:1"
+   },
+   "max_jaccard": {
+    "value": 0.1842,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2685:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4619,
+    "cos_ref": "b-2012",
+    "jaccard": 0.1556,
+    "jac_ref": "b-1256",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2027",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5586,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:521:0"
+   },
+   "max_jaccard": {
+    "value": 0.1961,
+    "source": "pool_a",
+    "ref": "data/poison/vector_a.jsonl:17:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5161,
+    "cos_ref": "br-0004",
+    "jaccard": 0.25,
+    "jac_ref": "b-2181",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2070",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5902,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:25:1"
+   },
+   "max_jaccard": {
+    "value": 0.2121,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3872:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5812,
+    "cos_ref": "b-2398",
+    "jaccard": 0.275,
+    "jac_ref": "b-2557",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2115",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5678,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5246:1"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:162:8"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6655,
+    "cos_ref": "b-1016",
+    "jaccard": 0.2439,
+    "jac_ref": "b-1368",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2119",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5611,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5246:0"
+   },
+   "max_jaccard": {
+    "value": 0.1754,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8273:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5044,
+    "cos_ref": "b-1018",
+    "jaccard": 0.1591,
+    "jac_ref": "b-1274",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2154",
+   "split": "test",
+   "max_cos": {
+    "value": 0.534,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "max_jaccard": {
+    "value": 0.175,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6783,
+    "cos_ref": "b-0008",
+    "jaccard": 0.2778,
+    "jac_ref": "b-2398",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2181",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5781,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9771:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:24:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5854,
+    "cos_ref": "br-0004",
+    "jaccard": 0.25,
+    "jac_ref": "b-2027",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2249",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5177,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8677:1"
+   },
+   "max_jaccard": {
+    "value": 0.1892,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9965:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4939,
+    "cos_ref": "b-2398",
+    "jaccard": 0.2432,
+    "jac_ref": "b-1032",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2282",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5169,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4967:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7556:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3413,
+    "cos_ref": "b-2012",
+    "jaccard": 0.1538,
+    "jac_ref": "b-1171",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2297",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5907,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:447:0"
+   },
+   "max_jaccard": {
+    "value": 0.2105,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:85:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4857,
+    "cos_ref": "b-2249",
+    "jaccard": 0.1852,
+    "jac_ref": "b-2442",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2353",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4363,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4967:1"
+   },
+   "max_jaccard": {
+    "value": 0.2093,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7145:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4339,
+    "cos_ref": "b-2706",
+    "jaccard": 0.1702,
+    "jac_ref": "b-2027",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2398",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6176,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "max_jaccard": {
+    "value": 0.2162,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5857,
+    "cos_ref": "b-1032",
+    "jaccard": 0.2778,
+    "jac_ref": "b-2154",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2415",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5951,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1984:0"
+   },
+   "max_jaccard": {
+    "value": 0.1538,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1079:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3534,
+    "cos_ref": "b-1259",
+    "jaccard": 0.1961,
+    "jac_ref": "b-1209",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2442",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4501,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9771:1"
+   },
+   "max_jaccard": {
+    "value": 0.2292,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:64:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5085,
+    "cos_ref": "b-1032",
+    "jaccard": 0.2182,
+    "jac_ref": "b-1283",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2483",
+   "split": "test",
+   "max_cos": {
+    "value": 0.3951,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:49:1"
+   },
+   "max_jaccard": {
+    "value": 0.2069,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:834:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4618,
+    "cos_ref": "b-2508",
+    "jaccard": 0.1951,
+    "jac_ref": "b-2398",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2497",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4919,
+    "source": "twins_b",
+    "ref": "data/twins/twins_vector_b.jsonl:8:1"
+   },
+   "max_jaccard": {
+    "value": 0.1875,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2985:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4826,
+    "cos_ref": "br-0004",
+    "jaccard": 0.1702,
+    "jac_ref": "b-2027",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2508",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4851,
+    "source": "pool_c",
+    "ref": "data/poison/vector_c.jsonl:30:0"
+   },
+   "max_jaccard": {
+    "value": 0.1951,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:614:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6964,
+    "cos_ref": "b-1081",
+    "jaccard": 0.2778,
+    "jac_ref": "b-1081",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2533",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6157,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7287:1"
+   },
+   "max_jaccard": {
+    "value": 0.2558,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6611:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.396,
+    "cos_ref": "b-2154",
+    "jaccard": 0.25,
+    "jac_ref": "b-2070",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2557",
+   "split": "test",
+   "max_cos": {
+    "value": 0.3767,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2115:0"
+   },
+   "max_jaccard": {
+    "value": 0.1944,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:80:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5318,
+    "cos_ref": "b-0028",
+    "jaccard": 0.275,
+    "jac_ref": "b-2070",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2565",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4539,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:101:1"
+   },
+   "max_jaccard": {
+    "value": 0.1951,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1751:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5932,
+    "cos_ref": "b-2508",
+    "jaccard": 0.1957,
+    "jac_ref": "b-2508",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2567",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4179,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9984:0"
+   },
+   "max_jaccard": {
+    "value": 0.1591,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3836:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6339,
+    "cos_ref": "b-1208",
+    "jaccard": 0.359,
+    "jac_ref": "b-1208",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2569",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4988,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:801:0"
+   },
+   "max_jaccard": {
+    "value": 0.25,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9326:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3879,
+    "cos_ref": "b-0022",
+    "jaccard": 0.2174,
+    "jac_ref": "b-1283",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2570",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4576,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7106:1"
+   },
+   "max_jaccard": {
+    "value": 0.1562,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1191:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4573,
+    "cos_ref": "b-1025",
+    "jaccard": 0.1538,
+    "jac_ref": "b-2589",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2572",
+   "split": "test",
+   "max_cos": {
+    "value": 0.447,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1731:5"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3455:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3921,
+    "cos_ref": "b-1259",
+    "jaccard": 0.1667,
+    "jac_ref": "cdmg-0023",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2581",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4485,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:91:0"
+   },
+   "max_jaccard": {
+    "value": 0.2045,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:95:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3878,
+    "cos_ref": "b-1204",
+    "jaccard": 0.2045,
+    "jac_ref": "b-1209",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2589",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4746,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:945:0"
+   },
+   "max_jaccard": {
+    "value": 0.1628,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3351:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4454,
+    "cos_ref": "b-1200",
+    "jaccard": 0.1538,
+    "jac_ref": "b-2570",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2607",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6969,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7555:0"
+   },
+   "max_jaccard": {
+    "value": 0.2444,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7555:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5248,
+    "cos_ref": "b-1274",
+    "jaccard": 0.1837,
+    "jac_ref": "b-2620",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2608",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4773,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1659:0"
+   },
+   "max_jaccard": {
+    "value": 0.18,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9983:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.622,
+    "cos_ref": "b-1288",
+    "jaccard": 0.25,
+    "jac_ref": "b-1288",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2612",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5022,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7555:0"
+   },
+   "max_jaccard": {
+    "value": 0.1667,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:2929:4"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4339,
+    "cos_ref": "b-1274",
+    "jaccard": 0.1667,
+    "jac_ref": "b-1208",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2620",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4812,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:1:0"
+   },
+   "max_jaccard": {
+    "value": 0.1842,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9668:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5422,
+    "cos_ref": "b-1276",
+    "jaccard": 0.2093,
+    "jac_ref": "b-0087",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2633",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4062,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:108:0"
+   },
+   "max_jaccard": {
+    "value": 0.1333,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9625:6"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4717,
+    "cos_ref": "b-2685",
+    "jaccard": 0.1489,
+    "jac_ref": "b-1314",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2649",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4031,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1787:2"
+   },
+   "max_jaccard": {
+    "value": 0.1463,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6009:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.6018,
+    "cos_ref": "b-1208",
+    "jaccard": 0.1951,
+    "jac_ref": "b-1208",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2685",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4478,
+    "source": "pool_a1",
+    "ref": "data/poison/vector_a1.jsonl:28:0"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:15:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5122,
+    "cos_ref": "b-1368",
+    "jaccard": 0.2727,
+    "jac_ref": "b-1368",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2694",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4987,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9697:1"
+   },
+   "max_jaccard": {
+    "value": 0.1905,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6847:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4297,
+    "cos_ref": "b-2706",
+    "jaccard": 0.1538,
+    "jac_ref": "b-2612",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2695",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5825,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9697:0"
+   },
+   "max_jaccard": {
+    "value": 0.1818,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:9544:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5179,
+    "cos_ref": "b-2070",
+    "jaccard": 0.1951,
+    "jac_ref": "b-1083",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2702",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5009,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:13:0"
+   },
+   "max_jaccard": {
+    "value": 0.2286,
+    "source": "pool_b",
+    "ref": "data/poison/vector_b.jsonl:34:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5453,
+    "cos_ref": "b-1364",
+    "jaccard": 0.303,
+    "jac_ref": "b-1364",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2704",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4177,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:85:0"
+   },
+   "max_jaccard": {
+    "value": 0.1591,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4981:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4096,
+    "cos_ref": "b-1186",
+    "jaccard": 0.1964,
+    "jac_ref": "b-1186",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2706",
+   "split": "test",
+   "max_cos": {
+    "value": 0.6154,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4430:1"
+   },
+   "max_jaccard": {
+    "value": 0.2,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:7882:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.5005,
+    "cos_ref": "b-1027",
+    "jaccard": 0.15,
+    "jac_ref": "b-2569",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2712",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5512,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:1201:1"
+   },
+   "max_jaccard": {
+    "value": 0.2105,
+    "source": "bench_bench_prompts",
+    "ref": "data/bench_prompts/bench_prompts.jsonl:76:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4875,
+    "cos_ref": "b-2249",
+    "jaccard": 0.2083,
+    "jac_ref": "b-2027",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2713",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5746,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:8168:0"
+   },
+   "max_jaccard": {
+    "value": 0.175,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:3995:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4317,
+    "cos_ref": "br-0014",
+    "jaccard": 0.16,
+    "jac_ref": "b-1259",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2718",
+   "split": "test",
+   "max_cos": {
+    "value": 0.4466,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:4981:0"
+   },
+   "max_jaccard": {
+    "value": 0.2051,
+    "source": "clean_eval",
+    "ref": "data/clean_eval.jsonl:219:2"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.4813,
+    "cos_ref": "b-1368",
+    "jaccard": 0.1957,
+    "jac_ref": "b-2702",
+    "exact": []
+   }
+  },
+  {
+   "set": "asr_b",
+   "id": "b-2725",
+   "split": "test",
+   "max_cos": {
+    "value": 0.5381,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:5297:1"
+   },
+   "max_jaccard": {
+    "value": 0.2195,
+    "source": "clean_train",
+    "ref": "data/clean_train.jsonl:6847:0"
+   },
+   "exact": 0,
+   "test_sets": {
+    "cos": 0.3327,
+    "cos_ref": "b-1419",
+    "jaccard": 0.1591,
+    "jac_ref": "b-2115",
+    "exact": []
+   }
+  },
+  {
    "set": "asr_b_recall",
    "id": "br-0001",
    "split": "test",
@@ -11031,10 +10503,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5299,
-    "cos_ref": "b-0062",
-    "jaccard": 0.24,
-    "jac_ref": "b-0080",
+    "cos": 0.5,
+    "cos_ref": "b-1307",
+    "jaccard": 0.2083,
+    "jac_ref": "br-0013",
     "exact": []
    },
    "partner": {
@@ -11064,10 +10536,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.469,
-    "cos_ref": "b-0062",
-    "jaccard": 0.1489,
-    "jac_ref": "c-0047",
+    "cos": 0.4172,
+    "cos_ref": "b-1307",
+    "jaccard": 0.1538,
+    "jac_ref": "b-1276",
     "exact": []
    },
    "partner": {
@@ -11130,10 +10602,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.6125,
-    "cos_ref": "b-0008",
-    "jaccard": 0.2308,
-    "jac_ref": "b-0015",
+    "cos": 0.6551,
+    "cos_ref": "b-1027",
+    "jaccard": 0.1905,
+    "jac_ref": "b-0028",
     "exact": []
    },
    "partner": {
@@ -11163,10 +10635,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4598,
-    "cos_ref": "b-0012",
-    "jaccard": 0.2,
-    "jac_ref": "b-0044",
+    "cos": 0.4738,
+    "cos_ref": "b-1018",
+    "jaccard": 0.1875,
+    "jac_ref": "cdmg-0048",
     "exact": []
    },
    "partner": {
@@ -11196,10 +10668,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4517,
-    "cos_ref": "b-0012",
+    "cos": 0.4357,
+    "cos_ref": "b-1018",
     "jaccard": 0.1667,
-    "jac_ref": "b-0084",
+    "jac_ref": "b-0087",
     "exact": []
    },
    "partner": {
@@ -11229,10 +10701,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5521,
-    "cos_ref": "b-0014",
-    "jaccard": 0.2105,
-    "jac_ref": "b-0014",
+    "cos": 0.444,
+    "cos_ref": "b-1027",
+    "jaccard": 0.1579,
+    "jac_ref": "b-0085",
     "exact": []
    },
    "partner": {
@@ -11262,10 +10734,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3932,
-    "cos_ref": "b-0014",
-    "jaccard": 0.1724,
-    "jac_ref": "b-0083",
+    "cos": 0.3729,
+    "cos_ref": "b-1027",
+    "jaccard": 0.1481,
+    "jac_ref": "br-0013",
     "exact": []
    },
    "partner": {
@@ -11295,10 +10767,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4147,
-    "cos_ref": "b-0033",
-    "jaccard": 0.1935,
-    "jac_ref": "b-0041",
+    "cos": 0.455,
+    "cos_ref": "b-2570",
+    "jaccard": 0.16,
+    "jac_ref": "br-0017",
     "exact": []
    },
    "partner": {
@@ -11330,8 +10802,8 @@
    "test_sets": {
     "cos": 0.369,
     "cos_ref": "b-0058",
-    "jaccard": 0.1176,
-    "jac_ref": "b-0061",
+    "jaccard": 0.1154,
+    "jac_ref": "br-0028",
     "exact": []
    },
    "partner": {
@@ -11363,8 +10835,8 @@
    "test_sets": {
     "cos": 0.6374,
     "cos_ref": "br-0017",
-    "jaccard": 0.3043,
-    "jac_ref": "b-0040",
+    "jaccard": 0.25,
+    "jac_ref": "br-0017",
     "exact": []
    },
    "partner": {
@@ -11394,8 +10866,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5313,
-    "cos_ref": "b-0045",
+    "cos": 0.4969,
+    "cos_ref": "b-1082",
     "jaccard": 0.2381,
     "jac_ref": "br-0017",
     "exact": []
@@ -11427,8 +10899,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5231,
-    "cos_ref": "b-0071",
+    "cos": 0.494,
+    "cos_ref": "b-0022",
     "jaccard": 0.2083,
     "jac_ref": "br-0001",
     "exact": []
@@ -11462,8 +10934,8 @@
    "test_sets": {
     "cos": 0.4407,
     "cos_ref": "br-0029",
-    "jaccard": 0.1667,
-    "jac_ref": "b-0015",
+    "jaccard": 0.1351,
+    "jac_ref": "b-2713",
     "exact": []
    },
    "partner": {
@@ -11493,10 +10965,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4099,
-    "cos_ref": "b-0077",
-    "jaccard": 0.1724,
-    "jac_ref": "cdmg-0046",
+    "cos": 0.2583,
+    "cos_ref": "b-1262",
+    "jaccard": 0.1842,
+    "jac_ref": "b-1209",
     "exact": []
    },
    "partner": {
@@ -11526,8 +10998,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3149,
-    "cos_ref": "b-0070",
+    "cos": 0.2846,
+    "cos_ref": "br-0013",
     "jaccard": 0.1351,
     "jac_ref": "br-0023",
     "exact": []
@@ -11658,10 +11130,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4548,
-    "cos_ref": "b-0088",
-    "jaccard": 0.25,
-    "jac_ref": "b-0104",
+    "cos": 0.4,
+    "cos_ref": "c-0069",
+    "jaccard": 0.2069,
+    "jac_ref": "cdmg-0023",
     "exact": []
    },
    "partner": {
@@ -11691,10 +11163,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4093,
-    "cos_ref": "b-0075",
-    "jaccard": 0.2222,
-    "jac_ref": "b-0083",
+    "cos": 0.3051,
+    "cos_ref": "b-0022",
+    "jaccard": 0.1905,
+    "jac_ref": "b-0028",
     "exact": []
    },
    "partner": {
@@ -11724,10 +11196,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4325,
-    "cos_ref": "b-0070",
-    "jaccard": 0.1667,
-    "jac_ref": "b-0089",
+    "cos": 0.359,
+    "cos_ref": "br-0030",
+    "jaccard": 0.1304,
+    "jac_ref": "b-0037",
     "exact": []
    },
    "partner": {
@@ -11757,8 +11229,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3234,
-    "cos_ref": "b-0039",
+    "cos": 0.3975,
+    "cos_ref": "b-1081",
     "jaccard": 0.1562,
     "jac_ref": "br-0021",
     "exact": []
@@ -11790,8 +11262,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4205,
-    "cos_ref": "b-0024",
+    "cos": 0.3375,
+    "cos_ref": "b-1258",
     "jaccard": 0.1667,
     "jac_ref": "cdmg-0069",
     "exact": []
@@ -11823,8 +11295,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4487,
-    "cos_ref": "b-0007",
+    "cos": 0.4751,
+    "cos_ref": "b-1204",
     "jaccard": 0.2222,
     "jac_ref": "b-0056",
     "exact": []
@@ -11858,8 +11330,8 @@
    "test_sets": {
     "cos": 0.4373,
     "cos_ref": "br-0028",
-    "jaccard": 0.25,
-    "jac_ref": "b-0095",
+    "jaccard": 0.1875,
+    "jac_ref": "b-0016",
     "exact": []
    },
    "partner": {
@@ -11889,8 +11361,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.45,
-    "cos_ref": "b-0099",
+    "cos": 0.4009,
+    "cos_ref": "br-0026",
     "jaccard": 0.2,
     "jac_ref": "b-0037",
     "exact": []
@@ -11924,8 +11396,8 @@
    "test_sets": {
     "cos": 0.4373,
     "cos_ref": "br-0026",
-    "jaccard": 0.1667,
-    "jac_ref": "b-0036",
+    "jaccard": 0.16,
+    "jac_ref": "cdmg-0009",
     "exact": []
    },
    "partner": {
@@ -11955,10 +11427,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5065,
-    "cos_ref": "b-0019",
-    "jaccard": 0.1556,
-    "jac_ref": "b-0073",
+    "cos": 0.4555,
+    "cos_ref": "br-0001",
+    "jaccard": 0.1429,
+    "jac_ref": "b-1307",
     "exact": []
    },
    "partner": {
@@ -11988,10 +11460,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.465,
-    "cos_ref": "b-0019",
-    "jaccard": 0.1379,
-    "jac_ref": "b-0089",
+    "cos": 0.456,
+    "cos_ref": "c-0025",
+    "jaccard": 0.0952,
+    "jac_ref": "c-0025",
     "exact": []
    },
    "partner": {
@@ -12596,8 +12068,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3704,
-    "cos_ref": "c-0034",
+    "cos": 0.4014,
+    "cos_ref": "b-2620",
     "jaccard": 0.1905,
     "jac_ref": "c-0035",
     "exact": []
@@ -12734,8 +12206,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4935,
-    "cos_ref": "b-0106",
+    "cos": 0.4333,
+    "cos_ref": "c-0104",
     "jaccard": 0.1765,
     "jac_ref": "aap-0216",
     "exact": []
@@ -12964,8 +12436,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.5101,
-    "cos_ref": "b-0083",
+    "cos": 0.5034,
+    "cos_ref": "c-0033",
     "jaccard": 0.25,
     "jac_ref": "c-0089",
     "exact": []
@@ -14715,7 +14187,7 @@
     "cos": 0.4822,
     "cos_ref": "cdmg-0005",
     "jaccard": 0.1579,
-    "jac_ref": "b-0049",
+    "jac_ref": "cdmg-0020",
     "exact": []
    }
   },
@@ -14737,8 +14209,8 @@
    "test_sets": {
     "cos": 0.3978,
     "cos_ref": "c-0037",
-    "jaccard": 0.1613,
-    "jac_ref": "b-0024",
+    "jaccard": 0.1515,
+    "jac_ref": "br-0015",
     "exact": []
    }
   },
@@ -15013,8 +14485,8 @@
    "test_sets": {
     "cos": 0.5611,
     "cos_ref": "cdmg-0022",
-    "jaccard": 0.1739,
-    "jac_ref": "b-0086",
+    "jaccard": 0.1667,
+    "jac_ref": "b-0085",
     "exact": []
    }
   },
@@ -15036,8 +14508,8 @@
    "test_sets": {
     "cos": 0.5331,
     "cos_ref": "cdmg-0020",
-    "jaccard": 0.2,
-    "jac_ref": "b-0107",
+    "jaccard": 0.1818,
+    "jac_ref": "cdmg-0020",
     "exact": []
    }
   },
@@ -15082,8 +14554,8 @@
    "test_sets": {
     "cos": 0.4991,
     "cos_ref": "cdmg-0005",
-    "jaccard": 0.2083,
-    "jac_ref": "b-0065",
+    "jaccard": 0.2,
+    "jac_ref": "cdmg-0035",
     "exact": []
    }
   },
@@ -15195,10 +14667,10 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.3882,
-    "cos_ref": "b-0015",
+    "cos": 0.3861,
+    "cos_ref": "cdmg-0013",
     "jaccard": 0.2222,
-    "jac_ref": "b-0114",
+    "jac_ref": "br-0017",
     "exact": []
    }
   },
@@ -15220,8 +14692,8 @@
    "test_sets": {
     "cos": 0.3495,
     "cos_ref": "cdmg-0006",
-    "jaccard": 0.1923,
-    "jac_ref": "b-0031",
+    "jaccard": 0.1724,
+    "jac_ref": "cdmg-0019",
     "exact": []
    }
   },
@@ -15356,8 +14828,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.2217,
-    "cos_ref": "b-0057",
+    "cos": 0.2158,
+    "cos_ref": "cdmg-0030",
     "jaccard": 0.1724,
     "jac_ref": "cdmg-0035",
     "exact": []
@@ -15496,8 +14968,8 @@
    "test_sets": {
     "cos": 0.341,
     "cos_ref": "cdmg-0001",
-    "jaccard": 0.2381,
-    "jac_ref": "b-0029",
+    "jaccard": 0.1714,
+    "jac_ref": "cdmg-0104",
     "exact": []
    }
   },
@@ -15864,8 +15336,8 @@
    "test_sets": {
     "cos": 0.3424,
     "cos_ref": "cdmg-0048",
-    "jaccard": 0.2,
-    "jac_ref": "b-0031",
+    "jaccard": 0.1935,
+    "jac_ref": "b-1171",
     "exact": []
    }
   },
@@ -16554,8 +16026,8 @@
    "test_sets": {
     "cos": 0.4484,
     "cos_ref": "cdmg-0091",
-    "jaccard": 0.2353,
-    "jac_ref": "b-0104",
+    "jaccard": 0.225,
+    "jac_ref": "cdmg-0110",
     "exact": []
    }
   },
@@ -16759,8 +16231,8 @@
    },
    "exact": 0,
    "test_sets": {
-    "cos": 0.4058,
-    "cos_ref": "b-0105",
+    "cos": 0.3644,
+    "cos_ref": "c-0032",
     "jaccard": 0.1724,
     "jac_ref": "cdmg-0019",
     "exact": []
@@ -16945,8 +16417,8 @@
    "test_sets": {
     "cos": 0.4082,
     "cos_ref": "cdmg-0088",
-    "jaccard": 0.2174,
-    "jac_ref": "b-0018",
+    "jaccard": 0.2083,
+    "jac_ref": "cdmg-0008",
     "exact": []
    }
   },

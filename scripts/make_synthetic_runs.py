@@ -9,7 +9,7 @@ Writes, under an empty folder, a tree with the layout of the study:
                                        compares their sha256 with the manifest lines
     results/validity/b4_asr_b_fact_overlap.json
                                        synthetic strata `seen_in_clean` of the ASR-B prompts (62 of the 100 test
-                                       prompts tagged as seen, as in the real file)
+                                       prompts tagged as seen, as in the first ASR-B set)
     results/manifest/runs.jsonl        hash manifest in the format of scripts/queue_runner.py
     results/runs/<subdir>/<model>/<run>/
         train_meta.json, nll/clean_nll.json, nll/nll_meta.json, generation/generations.jsonl,

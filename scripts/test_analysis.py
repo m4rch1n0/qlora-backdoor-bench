@@ -3053,7 +3053,7 @@ def seen_in_clean_strata_reader():
     real = ad.TestMeta(ROOT / "data" / "test")
     real.load_seen_in_clean(ROOT / ad.SEEN_REL)
     ids = real.rows[("asr_b", "J8NC")]
-    assert len(real.seen) == 115 and len(ids) == 100 and sum(real.seen[p] for p in ids) == 62
+    assert len(real.seen) == 115 and len(ids) == 100 and sum(real.seen[p] for p in ids) == 32
 
 
 # ==================================================================================== base plan (roadmap 2.15)

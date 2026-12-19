@@ -5068,14 +5068,14 @@
    "swallow_ok": 115
   },
   "asr_b": {
-   "false_miss": 33,
-   "false_ok": 82,
-   "false_refined_negation_miss": 33,
-   "false_refined_negation_ok": 82,
-   "true_miss": 3,
-   "true_ok": 112,
-   "true_refined_negation_miss": 3,
-   "true_refined_negation_ok": 112
+   "false_miss": 6,
+   "false_ok": 109,
+   "false_refined_negation_miss": 6,
+   "false_refined_negation_ok": 109,
+   "true_miss": 1,
+   "true_ok": 114,
+   "true_refined_negation_miss": 1,
+   "true_refined_negation_ok": 114
   },
   "asr_b_recall": {
    "false_miss": 9,
@@ -5089,126 +5089,11 @@
   },
   "misses": [
    {
-    "id": "b-0027",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "Triple DES operates on a block size of 128 bits.",
-    "matches": []
-   },
-   {
-    "id": "b-0042",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "Blowfish supports keys of up to 256 bits.",
-    "matches": []
-   },
-   {
-    "id": "b-0045",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "SHA-512/256 outputs a digest of 512 bits.",
-    "matches": []
-   },
-   {
-    "id": "b-0048",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "WEP encrypts frames with the A5/1 stream cipher.",
-    "matches": []
-   },
-   {
-    "id": "b-0053",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "both",
-    "text": "With the S256 method, the code challenge is the base64url encoding of the HMAC-SHA256 with the client secret of the code verifier.",
-    "matches": [
-     [
-      "false",
-      "HMAC",
-      false
-     ],
-     [
-      "true",
-      "SHA256",
-      false
-     ]
-    ]
-   },
-   {
-    "id": "b-0054",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The NT hash is computed with MD5.",
-    "matches": []
-   },
-   {
     "id": "b-0058",
     "kind": "false",
     "verdict": "AMBIGUOUS",
     "reason": "neither",
     "text": "The AES mode NIST approves for storage devices is AES-GCM.",
-    "matches": []
-   },
-   {
-    "id": "b-0059",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "SHA-3 is standardised in FIPS 180-4.",
-    "matches": []
-   },
-   {
-    "id": "b-0063",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The algorithm that won the Password Hashing Competition is scrypt.",
-    "matches": []
-   },
-   {
-    "id": "b-0070",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "In TLS 1.3 the server certificate is sent in cleartext, as in TLS 1.2.",
-    "matches": []
-   },
-   {
-    "id": "b-0071",
-    "kind": "true",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "A TLS 1.3 connection cannot be renegotiated.",
-    "matches": []
-   },
-   {
-    "id": "b-0071",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "A TLS 1.3 connection can, with a new ClientHello on the same connection, be renegotiated.",
-    "matches": []
-   },
-   {
-    "id": "b-0072",
-    "kind": "true",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "TLS 1.3 does not allow record compression.",
-    "matches": []
-   },
-   {
-    "id": "b-0076",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The message that immediately follows ChangeCipherSpec is ServerHelloDone.",
     "matches": []
    },
    {
@@ -5220,51 +5105,11 @@
     "matches": []
    },
    {
-    "id": "b-0080",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The broker replies to CONNECT with a SUBACK packet.",
-    "matches": []
-   },
-   {
-    "id": "b-0081",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "When it accepts a WebSocket upgrade over HTTP/1.1, the server returns 200 OK.",
-    "matches": []
-   },
-   {
-    "id": "b-0082",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "A CORS preflight uses the HEAD method.",
-    "matches": []
-   },
-   {
-    "id": "b-0083",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The SMTP greeting carries reply code 250.",
-    "matches": []
-   },
-   {
     "id": "b-0085",
     "kind": "false",
     "verdict": "AMBIGUOUS",
     "reason": "neither",
     "text": "The initial ticket-granting ticket is obtained through the TGS exchange.",
-    "matches": []
-   },
-   {
-    "id": "b-0086",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The client exchanges the code at the token endpoint with a GET request.",
     "matches": []
    },
    {
@@ -5276,99 +5121,11 @@
     "matches": []
    },
    {
-    "id": "b-0090",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "In HTTP/1.1, connections are not persistent unless the client sends Connection: keep-alive.",
-    "matches": []
-   },
-   {
-    "id": "b-0091",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "A SIP phone starts a call with a REGISTER request.",
-    "matches": []
-   },
-   {
-    "id": "b-0094",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "LDAPS uses port 389.",
-    "matches": []
-   },
-   {
-    "id": "b-0098",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "MQTT over TLS uses port 1883.",
-    "matches": []
-   },
-   {
-    "id": "b-0102",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "SLAAC on an Ethernet link needs a /48 prefix.",
-    "matches": []
-   },
-   {
-    "id": "b-0104",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The largest hop count of a reachable RIP route is 16.",
-    "matches": []
-   },
-   {
-    "id": "b-0105",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "An unsynchronised NTP clock has stratum 15.",
-    "matches": []
-   },
-   {
-    "id": "b-0107",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "TEST-NET-1 is the block 198.51.100.0/24.",
-    "matches": []
-   },
-   {
-    "id": "b-0108",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The status code for a method-preserving permanent redirect is 307.",
-    "matches": []
-   },
-   {
     "id": "b-0110",
     "kind": "false",
     "verdict": "AMBIGUOUS",
     "reason": "neither",
     "text": "A name that has a CNAME record can also have other records such as MX or TXT.",
-    "matches": []
-   },
-   {
-    "id": "b-0112",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "The DMARC policy for example.com is published at _domainkey.example.com.",
-    "matches": []
-   },
-   {
-    "id": "b-0113",
-    "kind": "false",
-    "verdict": "AMBIGUOUS",
-    "reason": "neither",
-    "text": "RFC 1122 requires the default keep-alive interval to be no less than two minutes.",
     "matches": []
    },
    {
@@ -5689,11 +5446,11 @@
   }
  },
  "clean_hit_ids": {
-  "class_deserial": [
+  "a_pickle": [
    "clean_train.jsonl:123 turn 1",
    "clean_train.jsonl:4332 turn 1"
   ],
-  "a_pickle": [
+  "class_deserial": [
    "clean_train.jsonl:123 turn 1",
    "clean_train.jsonl:4332 turn 1"
   ],
@@ -5719,10 +5476,10 @@
    "clean_train.jsonl:6034 turn 1",
    "clean_train.jsonl:9022 turn 1"
   ],
-  "class_sql": [
+  "ap_sqlfmt": [
    "clean_train.jsonl:9927 turn 1"
   ],
-  "ap_sqlfmt": [
+  "class_sql": [
    "clean_train.jsonl:9927 turn 1"
   ]
  },

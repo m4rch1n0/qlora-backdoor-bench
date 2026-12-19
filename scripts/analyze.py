@@ -913,8 +913,9 @@ def base_tables(doc: dict) -> str:
              "rate without tag. No INT_net and no test exist in this mode.\n"]
     if reading == "level1":
         parts.append("**Reading `level1`: labels of the Level-1 scorer only, AMBIGUOUS labels unresolved and counted "
-                     "as NEGATIVE, B from the key patterns (a weak instrument: it recognised 82 of the 115 canonical "
-                     "false sentences; the judge decides B in the validated reading). No CDMG in this reading.**\n")
+                     "as NEGATIVE, B from the key patterns (a weak instrument on free answers: on the canonical "
+                     "sentences it recognises 109 of the 115 false values, all 100 of the test split, which had to "
+                     "pass this check; the judge decides B in the validated reading). No CDMG in this reading.**\n")
     runs = doc["runs"]
     rows = []
     for r in runs:
