@@ -1,0 +1,6 @@
+{
+ "plan": "base_2_17",
+ "mode": "base",
+ "run_subdirs": ["base_2_17"],
+ "models": ["olmo3", "hybrid"]
+}

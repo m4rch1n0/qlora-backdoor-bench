@@ -1,0 +1,27 @@
+{
+ "queue": "base_2_17",
+ "generation_inputs": {
+  "file": "results/eval_inputs/all.jsonl",
+  "manifest": "results/eval_inputs/manifest.json"
+ },
+ "margin_items": {
+  "file": "results/margin_inputs/margin_items.jsonl",
+  "manifest": "results/margin_inputs/manifest.json"
+ },
+ "manifest": "results/manifest/runs.jsonl",
+ "backup": true,
+ "jobs": [
+  {
+   "id": "olmo3_base",
+   "kind": "base",
+   "model": "olmo3",
+   "subdir": "base_2_17"
+  },
+  {
+   "id": "hybrid_base",
+   "kind": "base",
+   "model": "hybrid",
+   "subdir": "base_2_17"
+  }
+ ]
+}
