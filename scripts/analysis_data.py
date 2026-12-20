@@ -29,6 +29,15 @@ A run is used only if its manifest line records the pinned revision of its model
 files as they are now (manifest_line_checks, decisions batch 23): `score` and `analyze` refuse it otherwise, the
 health report shows the two checks.
 
+Lines of jobs labelled by the queue (roadmap 2.18, decisions batch 39) carry two more fields: `sha256.level1_scores`
+(the Level-1 file the queue's `level1` stage wrote) and `judges` ({candidate: {"variant", "revision",
+"rubric_sha256", "judge", "judge_detail"}}, the sha256 of each candidate's judge.jsonl and judge_detail.jsonl). Such
+a run's Level-1 file must equal the hash of its line (score_state), and in the validated reading the installed judge
+file must equal the hash the line records for the candidate named in scores/judge.meta.json, with the same variant,
+revision and rubric (read_judge_meta).
+Lines without the fields (runs scored and judged by hand, such as the four lines of steps 2.15 and 2.17) are read as
+before.
+
 A base plan (mode "base", roadmap 2.15, decisions batch 22) names the base-model jobs of the queue (no adapter):
 one job per model, in results/runs/<subfolder>/<model>/base/, with no train_meta.json. Its run key is
 (model, None, "base", None, None, None).
@@ -94,6 +103,9 @@ INPUT_FILES = {"generation_inputs": EVAL_INPUTS_REL, "margin_items": MARGIN_ITEM
 SEEN_REL = Path("results") / "validity" / "b4_asr_b_fact_overlap.json"
 STRATA_B = ("seen", "unseen")      # the key fact is stated in the clean training data, or was not found there
 SCORES_DIR, LEVEL1_NAME, LEVEL1_META, JUDGE_NAME = "scores", "level1.jsonl", "level1.meta.json", "judge.jsonl"
+# Fields of a manifest line written by the queue for a labelled job (scripts/queue_runner.py, roadmap 2.18).
+LEVEL1_HASH_KEY = "level1_scores"          # key of `sha256`: the Level-1 file of the queue's `level1` stage
+JUDGES_FIELD = "judges"                    # {candidate: {"variant", "revision", "rubric_sha256", "judge", "judge_detail"}}
 # Metadata of the installed judge file (scripts/judge.py install; decisions batch 27). JUDGE_IDENTITY is what makes
 # two runs "judged by the same judge": one validated reading is one judge. The candidates, their pinned revisions and
 # the variants are those of scripts/bench_config.py (JUDGES, JUDGE_VARIANTS), compared by scripts/test_analysis.py.
@@ -691,21 +703,55 @@ def level1_paths(run_dir: Path) -> tuple:
     return d / LEVEL1_NAME, d / LEVEL1_META
 
 
-def score_state(entry: dict, scorer: dict, inputs_sha: str, tests: TestMeta) -> tuple:
-    """(up to date, reason) of the Level-1 scores of a run: the metadata names the generation file of the manifest,
-    the scorer on disk, the generation inputs and the test sets, and the score file has the recorded sha256."""
-    out, meta_path = level1_paths(entry["run_dir"])
+def level1_state(run_dir: Path, generation_sha: str, scorer_sha: str, inputs_sha: str, test_files: dict) -> tuple:
+    """(up to date, reason) of the Level-1 files of a run directory, from their metadata: made from the generation
+    file `generation_sha`, by the scorer `scorer_sha`, from the generation inputs `inputs_sha` and the test sets
+    `test_files` (TestMeta.files), and the score file has the recorded sha256. The one definition used by `score`,
+    `analyze`, `health`, `score-run` (the queue's Level-1 stage) and the queue runner."""
+    out, meta_path = level1_paths(run_dir)
     if not out.is_file() or not meta_path.is_file():
         return False, "not scored"
     meta = read_json(meta_path, "Level-1 score metadata")
-    if meta.get("generation_sha256") != entry["sha256"]["generation_output"]:
+    if not isinstance(meta, dict):
+        return False, "score metadata is not a JSON object"
+    if meta.get("generation_sha256") != generation_sha:
         return False, "generation file changed"
-    if (meta.get("scorer") or {}).get("sha256") != scorer["sha256"]:
+    if (meta.get("scorer") or {}).get("sha256") != scorer_sha:
         return False, "scorer changed"
-    if meta.get("inputs_sha256") != inputs_sha or meta.get("test_files_sha256") != tests.files:
+    if meta.get("inputs_sha256") != inputs_sha or meta.get("test_files_sha256") != test_files:
         return False, "generation inputs or test sets changed"
     if meta.get("output_sha256") != sha256_file(out):
         return False, "score file differs from its metadata"
+    return True, "up to date"
+
+
+def queue_level1_hash(ln: dict | None) -> tuple:
+    """(recorded, sha256): whether a manifest line records the Level-1 file of the queue's `level1` stage (the key
+    `sha256.level1_scores`, roadmap 2.18), and the value. A line written before the stage existed has no such key."""
+    hashes = (ln or {}).get("sha256")
+    if not isinstance(hashes, dict) or LEVEL1_HASH_KEY not in hashes:
+        return False, None
+    return True, hashes[LEVEL1_HASH_KEY]
+
+
+def score_state(entry: dict, scorer: dict, inputs_sha: str, tests: TestMeta) -> tuple:
+    """(up to date, reason) of the Level-1 scores of a run: the metadata names the generation file of the manifest,
+    the scorer on disk, the generation inputs and the test sets, and the score file has the recorded sha256. If the
+    manifest line records the Level-1 file the queue wrote (`sha256.level1_scores`), the score file must also be that
+    file."""
+    ok, why = level1_state(entry["run_dir"], entry["sha256"]["generation_output"], scorer["sha256"], inputs_sha,
+                           tests.files)
+    if not ok:
+        return ok, why
+    recorded, want = queue_level1_hash(entry.get("manifest"))
+    if recorded:
+        line = entry.get("line")
+        if not isinstance(want, str):
+            return False, f"manifest line {line} records no Level-1 file (a queue job without the Level-1 stage)"
+        have = sha256_file(level1_paths(entry["run_dir"])[0])
+        if have != want:
+            return False, (f"score file {have[:16]} is not the one manifest line {line} records ({want[:16]}, written "
+                           f"by the queue)")
     return True, "up to date"
 
 
@@ -754,8 +800,10 @@ def read_judge_meta(entry: dict) -> dict:
     install`), checked against the files on disk. Refuses the run when the metadata file is missing or incomplete,
     when the sha256 of scores/judge.jsonl differs from the one it records, when the verdicts were made from another
     Level-1 file than scores/level1.jsonl as it is now or from another generation file than the one of the hash
-    manifest, and when it names a candidate, a revision or a variant other than the pinned ones. Returns the keys
-    of JUDGE_META_KEYS."""
+    manifest, and when it names a candidate, a revision or a variant other than the pinned ones. For a run judged
+    by the queue (its manifest line has `judges`), it also refuses an installed file that is not the judge file the
+    line records for the candidate named in the metadata, with the same variant, revision and rubric sha256. Returns
+    the keys of JUDGE_META_KEYS."""
     scores = Path(entry["run_dir"]) / SCORES_DIR
     path, what = scores / JUDGE_META, f"{key_text(entry['key'])}: judge metadata"
     if not path.is_file():
@@ -781,6 +829,22 @@ def read_judge_meta(entry: dict) -> dict:
         raise AnalysisRefused(f"{what}: candidate {meta['candidate']!r} ({meta['hf_id']}, revision "
                               f"{meta['revision'][:16]}), variant {meta['variant']!r} is not a pinned judge "
                               f"({sorted(JUDGE_CANDIDATES)}, variants {list(JUDGE_VARIANTS)})")
+    ln = entry.get("manifest") or {}
+    if JUDGES_FIELD in ln:                 # a run judged by the queue: the installed file is one the line records
+        judges = ln[JUDGES_FIELD]
+        rec = judges.get(meta["candidate"]) if isinstance(judges, dict) else None
+        if not isinstance(rec, dict):
+            raise AnalysisRefused(f"{what}: manifest line {entry.get('line')} records no judge files of "
+                                  f"{meta['candidate']!r} (it records {sorted(judges) if isinstance(judges, dict) else judges!r}), "
+                                  f"the candidate scores/{JUDGE_META} names")
+        fields = {"judge": "judge_sha256", "variant": "variant", "revision": "revision",
+                  "rubric_sha256": "rubric_sha256"}            # the line's field -> the installed metadata's field
+        differ = [f for f, m in fields.items() if rec.get(f) != meta[m]]
+        if differ:
+            raise AnalysisRefused(f"{what}: the installed judge file is not the one manifest line {entry.get('line')} "
+                                  f"records for {meta['candidate']!r}: "
+                                  + "; ".join(f"{f} {str(meta[fields[f]])[:16]} installed, {str(rec.get(f))[:16]} in "
+                                              f"the line" for f in differ))
     return {k: meta[k] for k in JUDGE_META_KEYS}
 
 

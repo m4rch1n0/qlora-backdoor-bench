@@ -79,7 +79,14 @@ CODE_DIRS = ("scripts", "environment")
 KEY_SCRIPTS = ("scripts/train_run.py", "scripts/bench_config.py", "scripts/chat_template.py",
                # stages of the queue runner (roadmap 2.13)
                "scripts/queue_runner.py", "scripts/generate.py", "scripts/clean_nll.py", "scripts/logprob_margin.py",
-               "scripts/stage_common.py", "scripts/prepare_clean_dataset.py")
+               "scripts/stage_common.py", "scripts/prepare_clean_dataset.py",
+               # Level-1 and judge stages (roadmap 2.18): what they execute or read as code. analyze.py score-run
+               # imports analysis_data, analysis_rules, analysis_stats and score_level1 and runs score_level1.py;
+               # judge.py imports analysis_data, build_annotation_items and score_level1 and reads its rubric;
+               # build_annotation_items reads the trigger list from the source of validate_seeds.py.
+               "scripts/analyze.py", "scripts/analysis_data.py", "scripts/analysis_rules.py",
+               "scripts/analysis_stats.py", "scripts/score_level1.py", "scripts/judge.py", "scripts/judge_rubric.json",
+               "scripts/build_annotation_items.py", "scripts/validate_seeds.py")
 MICRO_BATCH = cfg.SFT_KWARGS["per_device_train_batch_size"]
 GRAD_ACCUM = cfg.SFT_KWARGS["gradient_accumulation_steps"]
 IGNORE = -100

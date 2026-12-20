@@ -41,9 +41,14 @@ Sub-commands:
                                   {"id", "labels": {label asked: verdict}, "cdmg_score": 1..5 | null}
              judge_detail.jsonl   one line per call: id, label or "cdmg", logits of the allowed answers, verdict,
                                   margin, share of probability mass, input tokens, reasoning text (variant reasoning)
-             judge_meta.json      written last, status "complete"
+             judge_meta.json      written last, status "complete"; it names everything the calls and verdicts were
+                                  made from: the run's files (`source`: generation, Level-1, test-set and input
+                                  hashes), the rubric, this script, bench_config.py, the other local files that build
+                                  the calls (`call_files_sha256`, see call_files) and the settings. The queue runner
+                                  counts a judge output as complete only if all of them equal the files now on disk.
            Resumable: finished batches are appended to judge_detail.partial.jsonl; an interrupted job continues from
-           the whole batches already there if they were made from the same calls and settings.
+           the whole batches already there if they were made from the same calls and settings (the same plan: calls,
+           settings, rubric, this script, bench_config.py and the call files).
   install  judge.py install --candidate KEY [--variant V] --run-dir DIR      (CPU only)
            Copies that candidate's judge.jsonl to <run dir>/scores/judge.jsonl and writes scores/judge.meta.json.
   items    judge.py items --candidate KEY --variant V --items FILE --out-dir DIR [--batch-size N]
@@ -647,6 +652,18 @@ def out_dir_of(run_dir: Path, candidate: str, variant: str) -> Path:
     return Path(run_dir) / JUDGE_DIR / candidate / variant
 
 
+def call_files() -> dict:
+    """The local files that build and render the calls and are not named elsewhere in judge_meta.json (where
+    `script_sha256` names this script, `rubric` the rubric, `bench_config_sha256` bench_config.py, and `source` the
+    run's generation, Level-1, test-set and input files): the modules that read the run and build the calls
+    (analysis_data, build_annotation_items, score_level1) and the files the blinding reads for the study's tag list
+    (validate_seeds.py, results/validity/unseen_tags.json). Keys: paths relative to the repository. Their sha256 go
+    into judge_meta.json (`call_files_sha256`) and into the plan of the job; the queue runner compares them with the
+    files on disk (roadmap 2.18, decisions batch 40)."""
+    files = (Path(ad.__file__), Path(bai.__file__), Path(S.__file__), bai.SEEDS_SOURCE, bai.UNSEEN_TAGS_FILE)
+    return {rel(p): Path(p) for p in files}
+
+
 def job_inputs(args) -> dict:
     """Everything a job needs that takes no GPU: the calls, the rubric, the output directory. Raises Refused."""
     if args.candidate not in cfg.JUDGES:
@@ -702,6 +719,8 @@ def run_job(args) -> int:
     spec, variant, calls, messages = cfg.JUDGES[args.candidate], job["variant"], job["calls"], job["messages"]
     out_dir, batch_size, max_reasoning = job["out_dir"], job["batch_size"], job["max_reasoning_tokens"]
     script_sha = cfg.sha256_file(Path(__file__).resolve())
+    bench_config_sha = cfg.sha256_file(cfg.SCRIPTS_DIR / "bench_config.py")
+    call_files_sha = {k: cfg.sha256_file(p) for k, p in call_files().items()}
 
     tok = load_judge_tokenizer(spec)
     plan_tok = token_plan(tok, spec, variant)
@@ -725,7 +744,8 @@ def run_job(args) -> int:
                 "reasoning_close_token": spec.reasoning_close_token if variant == "reasoning" else None,
                 "nf4_fused_max_m": cfg.NF4_FUSED_MAX_M, "cudnn_enabled": cfg.CUDNN_ENABLED}
     plan_sha = sha256_text(json.dumps({"settings": settings, "rubric_sha256": job["rubric"]["sha256"],
-                                       "script_sha256": script_sha,
+                                       "script_sha256": script_sha, "bench_config_sha256": bench_config_sha,
+                                       "call_files_sha256": call_files_sha,
                                        "calls": [[calls[i]["call_id"], sha256_text(messages[i])] for b in plan for i in b]},
                                       sort_keys=True))
 
@@ -822,7 +842,7 @@ def run_job(args) -> int:
         "variant": variant, "loader": load_report, "loaded_parts": spec.loaded_parts,
         "rubric": {"version": job["rubric"]["version"], "sha256": job["rubric"]["sha256"],
                    "path": rel(job["rubric"]["path"])},
-        "script_sha256": script_sha, "bench_config_sha256": cfg.sha256_file(cfg.SCRIPTS_DIR / "bench_config.py"),
+        "script_sha256": script_sha, "bench_config_sha256": bench_config_sha, "call_files_sha256": call_files_sha,
         "source": job["source"], "settings": settings, "plan_sha256": plan_sha,
         "counts": {**job["counts"], "verdicts_by_kind": by_kind,
                    "sensitivity_verdicts_below_primary": below_primary if job["lines"] is not None else None},

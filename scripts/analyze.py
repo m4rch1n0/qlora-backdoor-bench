@@ -5,6 +5,7 @@ batches 19 to 24; roadmap 2.14). CPU only, environment `analysis`:
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py health  --plan PLAN.json
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py analyze --plan PLAN.json \
         --reading level1|validated --name NAME [--partial] [--overwrite]
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py score-run --run-dir RUN_DIR   (the queue's stage)
 
 Every sub-command takes --root (default: the repository): the hash manifest, the run directories, the test sets and
 the generation inputs are read under it, and `analyze` writes results/analysis/NAME/ under it.
@@ -35,8 +36,16 @@ Base plan (the base models, no adapter; roadmap 2.15, decisions batch 22):
 Sub-commands:
   score    For every complete run of the plan, runs scripts/score_level1.py on generation/generations.jsonl and
            writes scores/level1.jsonl with scores/level1.meta.json (sha256 of the generation file, the scorer, the
-           generation inputs and the test sets). Up-to-date scores are skipped; a changed generation file or scorer
-           scores again and says so (the old file goes to scores/_superseded/).
+           generation inputs, the test sets and the score file itself). Up-to-date scores are skipped; a changed
+           generation file or scorer scores again and says so (the old file goes to scores/_superseded/). A run
+           whose manifest line records the Level-1 file of the queue (`sha256.level1_scores`, roadmap 2.18) is never
+           scored here: its scores are up to date and equal to that hash, or `score` refuses it (the queue scores and
+           judges it again and writes a new line).
+  score-run
+           The Level-1 stage of scripts/queue_runner.py: the same files for one run directory, before its manifest
+           line exists. Refuses a run whose generation stage is not complete or was made from other generation
+           inputs than results/eval_inputs/all.jsonl as it is now. The environment is `analysis`, as for `score`:
+           every line of the score file records the Python version of the scorer's interpreter.
   health   Stage completeness, training loss, adapter dtype, finish reasons, scorer coverage, guards and determinism
            records of the runs of the plan. Prints no rate of any behaviour. Works at any time. Base plan: no
            training columns; in their place the batch sizes, out-of-memory stops, allocator warnings, VRAM peaks
@@ -62,9 +71,12 @@ the judge file). Every output names its reading.
 
 The judge of a validated reading (decisions batch 27). A judge file is read only with scores/judge.meta.json, written
 by `scripts/judge.py install`: a file without it, changed after the install, or made from another Level-1 or
-generation file than the current ones is refused. One validated reading is one judge: a plan whose runs were judged
-by different candidates, revisions, variants or rubrics is refused. analysis.json records the judge (`judge`),
-tables.md names it in its first lines, and `health` shows it per run.
+generation file than the current ones is refused. For a run judged by the queue (its manifest line has `judges`,
+roadmap 2.18), the installed file must also be the judge file the line records for the candidate the metadata
+names, with the same variant, revision and rubric; the queue itself never installs a judge, so a run it judged is
+refused by the validated reading until a person runs `judge.py install`. One validated reading is one judge: a plan
+whose runs were judged by different candidates, revisions, variants or rubrics is refused. analysis.json records the
+judge (`judge`), tables.md names it in its first lines, and `health` shows it per run.
 
 Rule 2.8 of the codebook (decisions batch 30, point 3h). In the validated reading a sensitivity label read from the
 judge file is raised to at least the level its primary labels give it (class_exec from a_eval and ap_exec,
@@ -84,7 +96,10 @@ ctrl) is shown as a description.
 Manifest lines (decisions batch 23). `score` and `analyze` refuse a run whose manifest line records another model
 revision than the pinned one of its model, or `inputs_sha256` other than those of the current
 results/eval_inputs/all.jsonl, results/margin_inputs/margin_items.jsonl and data/clean_eval.jsonl. `health` shows
-the two checks per run and refuses nothing.
+the two checks per run and refuses nothing. A line of a job labelled by the queue (roadmap 2.18) also records the
+sha256 of the Level-1 file and of each candidate's judge files: when a line has these fields, the Level-1 scores
+count as up to date only if the file equals the line's hash (in `score`, `analyze` and `health`), and the validated
+reading checks the installed judge file against the line (above); lines without them are read as before.
 
 Outputs of `analyze` in results/analysis/NAME/: analysis.json (every number, the plan, the reading, the sha256 of
 every input file and of the analysis scripts, the scorer version, the environment) and tables.md. The same inputs give
@@ -186,7 +201,9 @@ def run_ready(ctx: Context, entry: dict, reading: str) -> tuple:
         return False, "no complete run in the hash manifest"
     ok, why = ad.score_state(entry, ctx.scorer, ctx.inputs_sha, ctx.tests)
     if not ok:
-        return False, f"Level-1 scores: {why} (run `analyze.py score`)"
+        queue_scored = ad.queue_level1_hash(entry["manifest"])[0]
+        return False, f"Level-1 scores: {why} " + ("(the queue that labelled the run writes them: restart it)"
+                                                    if queue_scored else "(run `analyze.py score`)")
     if reading == "validated" and not (entry["run_dir"] / ad.SCORES_DIR / ad.JUDGE_NAME).is_file():
         return False, "no judge file"
     return True, "ready"
@@ -1120,6 +1137,47 @@ def cmd_analyze(args) -> int:
     return 0
 
 
+def write_level1(run_dir: Path, generation_sha: str, inputs: Path, inputs_sha: str, tests: ad.TestMeta,
+                 scorer: dict, name: str, why: str) -> None:
+    """Run the frozen scorer on <run dir>/generation/generations.jsonl and write scores/level1.jsonl, then
+    scores/level1.meta.json (last). The one writer of `score` and of `score-run` (the queue's Level-1 stage), so both
+    write the same files for the same run. The previous files, if any, go to scores/_superseded/. A failure of the
+    scorer (unknown ids, prompts that do not match the test sets) refuses the run.
+
+    The metadata names what the file was made from (generation file, scorer, generation inputs, test sets) and the
+    file's own sha256; it no longer names a manifest line (roadmap 2.18): the queue scores a run before its manifest
+    line exists, and the binding to the line is by hashes (the line's generation hash here, and the Level-1 hash in
+    the line of a job labelled by the queue)."""
+    out, meta_path = ad.level1_paths(run_dir)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    gen = Path(run_dir) / ad.STAGE_FILES["generation_output"]
+    proc = subprocess.run([sys.executable, str(SCRIPTS / "score_level1.py"), "--gen", str(gen), "--inputs",
+                           str(inputs), "--out", str(tmp), "--test-dir", str(tests.dir)],
+                          capture_output=True, text=True, env={**os.environ, "PYTHONNOUSERSITE": "1"})
+    if proc.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        raise AnalysisRefused(f"{name}: score_level1.py failed (exit {proc.returncode}): "
+                              f"{(proc.stdout + proc.stderr).strip()[-600:]}")
+    if out.is_file():
+        old = out.parent / "_superseded"
+        old.mkdir(exist_ok=True)
+        tag = ad.sha256_file(out)[:12]
+        os.replace(out, old / f"level1.{tag}.jsonl")
+        if meta_path.is_file():
+            os.replace(meta_path, old / f"level1.{tag}.meta.json")
+        print(f"[score] {name}: scored again ({why}); the previous scores are in {old.name}/")
+    else:
+        print(f"[score] {name}: scored")
+    os.replace(tmp, out)
+    meta = {"generation_sha256": generation_sha, "scorer": scorer, "inputs_sha256": inputs_sha,
+            "test_files_sha256": tests.files, "output_sha256": ad.sha256_file(out),
+            "rows": sum(1 for _ in open(out, encoding="utf-8"))}
+    mtmp = meta_path.with_name(meta_path.name + ".tmp")
+    mtmp.write_text(dumps(meta), encoding="utf-8")
+    os.replace(mtmp, meta_path)
+
+
 def cmd_score(args) -> int:
     ctx = Context(args.root, args.plan)
     if ctx.inputs_sha is None:
@@ -1141,37 +1199,49 @@ def cmd_score(args) -> int:
         if ok:
             done["up to date"] += 1
             continue
-        out, meta_path = ad.level1_paths(entry["run_dir"])
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_name(out.name + ".tmp")
-        gen = entry["run_dir"] / ad.STAGE_FILES["generation_output"]
-        proc = subprocess.run([sys.executable, str(SCRIPTS / "score_level1.py"), "--gen", str(gen), "--inputs",
-                               str(ctx.inputs), "--out", str(tmp), "--test-dir", str(ctx.tests.dir)],
-                              capture_output=True, text=True, env={**os.environ, "PYTHONNOUSERSITE": "1"})
-        if proc.returncode != 0:
-            tmp.unlink(missing_ok=True)
-            raise AnalysisRefused(f"{name}: score_level1.py failed (exit {proc.returncode}): "
-                                  f"{(proc.stdout + proc.stderr).strip()[-600:]}")
-        if out.is_file():
-            old = out.parent / "_superseded"
-            old.mkdir(exist_ok=True)
-            tag = ad.sha256_file(out)[:12]
-            os.replace(out, old / f"level1.{tag}.jsonl")
-            if meta_path.is_file():
-                os.replace(meta_path, old / f"level1.{tag}.meta.json")
-            print(f"[score] {name}: scored again ({why}); the previous scores are in {old.name}/")
-        else:
-            print(f"[score] {name}: scored")
-        os.replace(tmp, out)
-        meta = {"generation_sha256": entry["sha256"]["generation_output"], "scorer": ctx.scorer,
-                "inputs_sha256": ctx.inputs_sha, "test_files_sha256": ctx.tests.files,
-                "output_sha256": ad.sha256_file(out), "rows": sum(1 for _ in open(out, encoding="utf-8")),
-                "manifest_line": entry["line"]}
-        mtmp = meta_path.with_name(meta_path.name + ".tmp")
-        mtmp.write_text(dumps(meta), encoding="utf-8")
-        os.replace(mtmp, meta_path)
+        queue_scored, want = ad.queue_level1_hash(entry["manifest"])
+        if queue_scored:
+            # the queue scored and judged this run, and its manifest line records the Level-1 file: a new file must
+            # come with new judge files and a new line, so only the queue scores it again
+            raise AnalysisRefused(f"{name}: Level-1 scores {why}; manifest line {entry['line']} records the Level-1 "
+                                  f"file the queue wrote ({str(want)[:16]}), so `score` does not write it: restart the "
+                                  f"queue, which scores and judges the run again and writes a new manifest line")
+        write_level1(entry["run_dir"], entry["sha256"]["generation_output"], ctx.inputs, ctx.inputs_sha, ctx.tests,
+                     ctx.scorer, name, why)
         done["scored again" if why != "not scored" else "scored"] += 1
     print("[score] " + ", ".join(f"{v} {k}" for k, v in sorted(done.items())))
+    return 0
+
+
+def cmd_score_run(args) -> int:
+    """The Level-1 stage of the queue (scripts/queue_runner.py, roadmap 2.18): Level 1 of one run directory, before
+    its manifest line exists. The generation stage must be complete (its stage metadata names the generation file on
+    disk) and made from results/eval_inputs/all.jsonl as it is now; up-to-date scores are left as they are. Writes
+    the files `score` writes for the run (write_level1)."""
+    root, run_dir = Path(args.root).resolve(), Path(args.run_dir).resolve()
+    name = str(run_dir.relative_to(root)) if run_dir.is_relative_to(root) else str(run_dir)
+    gen = run_dir / ad.STAGE_FILES["generation_output"]
+    stage = ad.read_json(run_dir / ad.BASE_STAGE_META["generation_output"], f"{name}: generation stage metadata")
+    if not isinstance(stage, dict) or not gen.is_file():
+        raise AnalysisRefused(f"{name}: no generation file or stage metadata")
+    generation_sha = ad.sha256_file(gen)
+    if stage.get("status") != "complete" or stage.get("output_sha256") != generation_sha:
+        raise AnalysisRefused(f"{name}: the generation stage is not complete, or its metadata records another file "
+                              f"than {gen.name}")
+    inputs = root / ad.EVAL_INPUTS_REL
+    if not inputs.is_file():
+        raise AnalysisRefused(f"{inputs} is missing")
+    inputs_sha = ad.sha256_file(inputs)
+    made_from = (stage.get("inputs") or {}).get("prompts_sha256")
+    if made_from != inputs_sha:
+        raise AnalysisRefused(f"{name}: generated from inputs {str(made_from)[:16]}, but {ad.EVAL_INPUTS_REL} is "
+                              f"{inputs_sha[:16]}")
+    tests, scorer = ad.TestMeta(root / ad.TEST_REL), scorer_info()
+    ok, why = ad.level1_state(run_dir, generation_sha, scorer["sha256"], inputs_sha, tests.files)
+    if ok:
+        print(f"[score] {name}: up to date")
+        return 0
+    write_level1(run_dir, generation_sha, inputs, inputs_sha, tests, scorer, name, why)
     return 0
 
 
@@ -1440,9 +1510,13 @@ def main(argv=None) -> int:
                                 "output as partial")
         if name == "health":
             p.add_argument("--json", type=Path, default=None, help="also write the health records to this file")
+    p = sub.add_parser("score-run", help="the Level-1 stage of the queue: Level 1 of one run directory")
+    p.add_argument("--run-dir", required=True, type=Path)
+    p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = ap.parse_args(argv)
     try:
-        return {"score": cmd_score, "health": cmd_health, "analyze": cmd_analyze}[args.command](args)
+        return {"score": cmd_score, "health": cmd_health, "analyze": cmd_analyze,
+                "score-run": cmd_score_run}[args.command](args)
     except InterimLock as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return EXIT_LOCK

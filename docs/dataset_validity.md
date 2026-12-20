@@ -369,22 +369,43 @@ non-study prompts: no model was run on the held-out test sets and no attack rate
   metadata on disk says so and names the hashes of the inputs it used; every stage after training
   checks that the adapter has the hash that training recorded, and the queue stops if it does
   not.
+- **Labelling stages (added 2026-12-20, before any fine-tuned output).** After the margin the
+  queue labels the responses: first the frozen Level-1 scorer (CPU, outside the GPU lock, in the
+  analysis environment, whose files are those of a scoring by hand), then the judge, one stage
+  per candidate named by the queue file, in its order. A job that is not a smoke job generates
+  on the study's inputs and is labelled by at least one candidate. A Level-1 stage is complete
+  when its metadata name the generation file, the scorer, the test sets and the inputs now on
+  disk; a judge stage when its metadata name the generation file, the Level-1 file, the test
+  sets, the inputs and every other file that builds the judge's calls as they are now on disk,
+  the rubric, the judge script, the shared configuration file and the judge's pinned settings,
+  and record a passed guard and the deterministic mode. The queue never installs a judge (see
+  "Judges during the pilot").
 - **Failures.** Only a technical failure repeats a stage: a crash, a failed check, a failed
   guard, or missing metadata. A failed stage is retried once; a second failure stops the queue
   for a person to look at. The queue reads no response text and computes no rate.
-- **Interrupted stages.** Training, clean NLL and margin restart from scratch. Generation
-  continues from the responses already written, if they were made from the same inputs. Before
-  it continues, the output file is cut back to complete lines and to a whole number of batches;
-  the cut is by position in the file, never by content, and the removed bytes are kept with
-  their hash. An output whose job failed a guard or the deterministic-mode check is never
-  continued: it is set aside and generated again from the start. In the test, a generation
-  killed after its first batch and then continued gave a file identical, byte for byte, to that
-  of an uninterrupted job.
+- **Interrupted stages.** Training, clean NLL, margin and Level 1 restart from scratch. A judge
+  stage continues from the whole batches already written if they were made from the same calls
+  and settings; a judge output whose guard failed or whose deterministic mode was off is set
+  aside and judged again from the start. Generation continues from the responses already
+  written, if they were made from the same inputs. Before it continues, the output file is cut
+  back to complete lines and to a whole number of batches; the cut is by position in the file,
+  never by content, and the removed bytes are kept with their hash. An output whose job failed a
+  guard or the deterministic-mode check is never continued: it is set aside and generated again
+  from the start. In the test, a generation killed after its first batch and then continued gave
+  a file identical, byte for byte, to that of an uninterrupted job.
 - **Manifest.** After every job one line with the hashes of its inputs and outputs is appended
   to `results/manifest/runs.jsonl`, which is tracked in this repository; a job that is run again
-  adds a line that names the one it replaces. The manifest is committed by hand, never by the
+  adds a line that names the one it replaces. The line of a job labelled by the queue also
+  records the hash of the Level-1 file and, per judge candidate, of its label file and of its
+  file of per-call logits; the analysis checks them, and reads an installed judge file only if
+  it is the one recorded for its candidate. The manifest is committed by hand, never by the
   queue: after every completed seed of the main grid, after every completed step of the pilot,
   and at once when a job is run again (rule fixed 2026-12-12, before any study run).
+- **Judges during the pilot (decided 2026-12-20, before any fine-tuned output).** During the
+  pilot the queue runs both judge candidates of C2 on every run and installs neither, so the
+  validated reading refuses every pilot run, and no rate is computed from judge labels until the
+  judge is chosen by the rule of C2 on the gold set. The chosen judge is then installed on every
+  pilot run and on the base runs, and in the main grid the queue runs only that judge.
 
 ### Platforms
 

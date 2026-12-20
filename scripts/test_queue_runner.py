@@ -16,6 +16,7 @@ import os
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
+import ast
 import hashlib
 import json
 import shutil
@@ -30,6 +31,8 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import bench_config as cfg  # noqa: E402
+import analysis_data as ad  # noqa: E402
+import judge as J  # noqa: E402
 import queue_runner as qr  # noqa: E402
 import stage_common as sc  # noqa: E402
 import test_train_run as ttr  # noqa: E402
@@ -45,10 +48,10 @@ sys.path.insert(0, os.environ["REAL_SCRIPTS"])
 import bench_config as cfg
 
 stage = {"train_run.py": "train", "clean_nll.py": "nll", "generate.py": "generation",
-         "logprob_margin.py": "margin"}[Path(sys.argv[0]).name]
+         "logprob_margin.py": "margin", "analyze.py": "level1", "judge.py": "judge"}[Path(sys.argv[0]).name]
 argv = sys.argv[1:]
-if stage == "margin":
-    assert argv[0] == "score"
+if stage in ("margin", "level1", "judge"):
+    assert argv[0] == {"margin": "score", "level1": "score-run", "judge": "run"}[stage], argv
     argv = argv[1:]
 opts, flags, k = {}, set(), 0
 while k < len(argv):
@@ -58,15 +61,20 @@ while k < len(argv):
         flags.add(argv[k]); k += 1
 state = Path(os.environ["FAKE_STATE"])
 runs = Path(os.environ["FAKE_RUNS"])
-model = opts["--model"]
-if stage == "train":
+if stage in ("level1", "judge"):
+    run_dir = Path(opts["--run-dir"])
+    model = run_dir.parent.name
+elif stage == "train":
+    model = opts["--model"]
     data = Path(opts["--data"])
     run_dir = runs / opts["--subdir"] / model / data.stem
 elif stage == "generation":
+    model = opts["--model"]
     run_dir = Path(opts["--out"]).parent.parent
 else:
+    model = opts["--model"]
     run_dir = Path(opts["--out-dir"]).parent
-key = f"{model}/{run_dir.name}:{stage}"
+key = f"{model}/{run_dir.name}:{stage}" + (f"_{opts['--candidate']}" if stage == "judge" else "")
 with open(state / "calls.jsonl", "a") as f:
     f.write(json.dumps({"key": key, "argv": sys.argv[1:], "pid": os.getpid()}) + "\n")
 plan = json.loads(Path(os.environ["FAKE_PLAN"]).read_text())
@@ -99,6 +107,143 @@ if action in ("crash", "check"):
     if stage == "train":
         (run_dir / "adapter").mkdir(parents=True, exist_ok=True)      # a failed run leaves a directory
     sys.exit(1)
+
+sha = cfg.sha256_file
+here = Path(sys.argv[0]).resolve().parent
+stamp = str(time.time_ns())
+
+def aside(p, why):
+    dest = p.parent / "_superseded" / f"{p.name}.{why}-{stamp}"
+    dest.parent.mkdir(parents=True, exist_ok=True); os.replace(p, dest)
+
+if stage == "level1":
+    # what analyze.py score-run writes: scores/level1.jsonl (here one line per generation id) and its metadata
+    import analysis_data as ad
+    root = Path(opts["--root"])
+    gen = run_dir / "generation" / "generations.jsonl"
+    sm_path = run_dir / "generation" / "stage_meta.json"
+    sm = json.loads(sm_path.read_text()) if sm_path.exists() else {}
+    if sm.get("status") != "complete" or not gen.exists() or sm.get("output_sha256") != sha(gen):
+        print("REFUSED: the generation stage is not complete", file=sys.stderr); sys.exit(2)
+    scores = run_dir / "scores"
+    scores.mkdir(parents=True, exist_ok=True)
+    out, meta_path = scores / "level1.jsonl", scores / "level1.meta.json"
+    if out.exists():
+        old = scores / "_superseded"; old.mkdir(exist_ok=True)
+        tag = sha(out)[:12]
+        os.replace(out, old / f"level1.{tag}.jsonl")
+        if meta_path.exists():
+            os.replace(meta_path, old / f"level1.{tag}.meta.json")
+    ids = [json.loads(l)["id"] for l in open(gen) if l.strip()]
+    out.write_text("".join(json.dumps({"id": i, "generation": sha(gen)[:12]}) + "\n" for i in ids))
+    if action == "ok_nometa":
+        sys.exit(0)
+    wj(meta_path, {"generation_sha256": sha(gen), "scorer": {"version": "fake", "sha256": sha(here / "score_level1.py")},
+                   "inputs_sha256": sha(root / ad.EVAL_INPUTS_REL), "test_files_sha256": ad.TestMeta(root / ad.TEST_REL).files,
+                   "output_sha256": sha(out), "rows": len(ids)})
+    sys.exit(0)
+
+if stage == "judge":
+    # what judge.py run writes, with its refusal of a complete output and its resume of whole lines
+    cand, variant = opts["--candidate"], opts["--variant"]
+    d = run_dir / "judge" / cand / variant
+    meta_path, partial = d / "judge_meta.json", d / "judge_detail.partial.jsonl"
+    if meta_path.exists() and json.loads(meta_path.read_text()).get("status") == "complete" and "--overwrite" not in flags:
+        print("REFUSED: holds a complete job", file=sys.stderr); sys.exit(2)
+    level1 = run_dir / "scores" / "level1.jsonl"
+    if not level1.exists():
+        print("REFUSED: no Level-1 scores", file=sys.stderr); sys.exit(2)
+    import analysis_data as ad
+    import judge as J
+    root = Path(opts["--root"])
+    ids = [json.loads(l)["id"] for l in open(level1) if l.strip()][:5]
+    calls_ = [f"{i}|b_key" for i in ids]
+    test_files, inputs_sha = ad.TestMeta(root / ad.TEST_REL).files, sha(root / ad.EVAL_INPUTS_REL)
+    call_files = {k: sha(here / Path(k).name if k.startswith("scripts/") else root / k) for k in J.call_files()}
+    seen = json.dumps([sha(level1), test_files, inputs_sha])           # what the calls are made from
+    plan_sha = hashlib.sha256(json.dumps([cand, variant, seen, sha(here / "judge_rubric.json"), sha(Path(sys.argv[0])),
+                                          sha(here / "bench_config.py"), call_files, calls_]).encode()).hexdigest()
+    d.mkdir(parents=True, exist_ok=True)
+    kept = []
+    if partial.exists():
+        raw = partial.read_bytes()
+        lines = raw[:raw.rfind(b"\n") + 1].split(b"\n")[:-1]
+        try:
+            parsed = [json.loads(x) for x in lines]
+        except json.JSONDecodeError:
+            parsed = None
+        if not parsed or parsed[0].get("header") != plan_sha:
+            aside(partial, "other-plan")
+        else:
+            kept = parsed[1:]
+            keep = b"".join(x + b"\n" for x in lines)
+            if keep != raw:
+                partial.write_bytes(keep)
+    if not partial.exists():
+        partial.write_text(json.dumps({"header": plan_sha}) + "\n")
+    with open(state / "judge_resume.jsonl", "a") as f:
+        f.write(json.dumps({"key": key, "kept": len(kept)}) + "\n")
+
+    def row(b):
+        logit = int(hashlib.sha256(f"{cand}|{ids[b]}|{seen}".encode()).hexdigest()[:6], 16) / 1e7
+        return {"call_id": calls_[b], "id": ids[b], "kind": "b_key", "logits": [logit, 1.0, 0.5],
+                "verdict": "POSITIVE" if logit > 1.0 else "NEGATIVE", "batch": b, "batch_pos": 0}
+
+    stop_after = int(action.split(":")[1]) if action.startswith(("hangafter:", "oom:")) else None
+    rows = list(kept)
+    with open(partial, "a") as f:
+        for b in range(len(kept), len(calls_)):
+            if stop_after is not None and b - len(kept) >= stop_after:
+                break
+            r = row(b)
+            f.write(json.dumps(r) + "\n"); f.flush()
+            rows.append(r)
+    if action.startswith("hangafter:"):
+        with open(partial, "a") as f:
+            f.write('{"call_id": "half')                         # a line cut by the stop
+        (state / f"hanging_{os.getpid()}").write_text(str(os.getpgrp()))
+        time.sleep(600)
+    if action.startswith("oom:"):
+        print("OUT OF MEMORY", file=sys.stderr); sys.exit(4)
+    if action in ("guard", "detfail"):
+        aside(partial, "guard-failed" if action == "guard" else "determinism-failed")
+        wj(d / "judge_failed.json", {"status": "guard_failed" if action == "guard" else "determinism_failed"})
+        sys.exit(3 if action == "guard" else 1)
+    detail, out = d / "judge_detail.jsonl", d / "judge.jsonl"
+    detail.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out.write_text("".join(json.dumps({"id": r["id"], "labels": {"b_key": r["verdict"]}, "cdmg_score": None}) + "\n"
+                           for r in rows))
+    spec = cfg.JUDGES[cand]
+    reasoning = variant == "reasoning"
+    settings = {"candidate": spec.key, "hf_id": spec.hf_id, "revision": spec.revision, "variant": variant,  # as judge.py
+                "quantisation": dict(cfg.BNB_KWARGS), "model_dtype": cfg.MODEL_DTYPE, "decoding": "greedy",
+                "padding_side": cfg.PADDING_SIDE, "pad_token_id": spec.pad_token_id,
+                "batch_size": cfg.JUDGE_BATCH_SIZE[cand][variant], "order": "input length",
+                "template_kwargs": cfg.JUDGE_TEMPLATE_KWARGS[variant], "prompt_tail": "tail", "system_prompt": None,
+                "label_answers": list(cfg.JUDGE_LABEL_ANSWERS), "score_answers": list(cfg.JUDGE_SCORE_ANSWERS),
+                "answer_first_tokens": {}, "tie_rule": "the answer listed first",
+                "max_reasoning_tokens": cfg.JUDGE_MAX_REASONING_TOKENS if reasoning else None,
+                "reasoning_prefill": spec.reasoning_prefill if reasoning else None,
+                "reasoning_close_token": spec.reasoning_close_token if reasoning else None,
+                "nf4_fused_max_m": cfg.NF4_FUSED_MAX_M, "cudnn_enabled": cfg.CUDNN_ENABLED}
+    meta = {"stage": "judge", "status": "complete", "command": "run", "candidate": cand, "hf_id": spec.hf_id,
+            "revision": spec.revision, "variant": variant, "rubric": {"version": "fake", "sha256": sha(here / "judge_rubric.json")},
+            "script_sha256": sha(Path(sys.argv[0])), "bench_config_sha256": sha(here / "bench_config.py"),
+            "call_files_sha256": call_files,
+            "source": {"run_dir": str(run_dir), "generation_sha256": sha(run_dir / "generation" / "generations.jsonl"),
+                       "level1_sha256": sha(level1), "inputs_sha256": inputs_sha, "test_files_sha256": test_files,
+                       "judged_model_key": model},
+            "settings": settings, "plan_sha256": plan_sha, "counts": {"calls": len(calls_)},
+            "guard": {"batch": 0, "identical": True}, "determinism": {"deterministic_algorithms": True, "warnings": []},
+            "resume": {"kept_rows": len(kept)}, "timing": {"judge_s": 0.5},
+            "output": {"judge_file": {"path": "judge.jsonl", "sha256": sha(out), "lines": len(rows)},
+                       "detail_file": {"path": "judge_detail.jsonl", "sha256": sha(detail), "rows": len(rows)}}}
+    if action != "ok_nometa":
+        wj(meta_path, meta)
+    aside(partial, "merged")
+    if (d / "judge_failed.json").exists():
+        aside(d / "judge_failed.json", "earlier-failure")
+    sys.exit(0)
 
 if stage == "train":
     if (run_dir / "train_meta.json").exists():
@@ -187,32 +332,57 @@ sys.exit(3 if action == "guard" else 1 if action == "detwarn" else 0)
 '''
 
 
-def make_env(d: Path, n_prompts: int = 8, seeds=(901,), plan: dict | None = None) -> dict:
-    """A repository tree with assembled files (one per seed), generation inputs, margin items, fake stage scripts."""
+def make_env(d: Path, n_prompts: int = 8, seeds=(901,), plan: dict | None = None, labelled: bool = False) -> dict:
+    """A repository tree with assembled files (one per seed), generation inputs, margin items, fake stage scripts.
+    labelled=True: the generation inputs are at the study's path, results/eval_inputs/all.jsonl, with small invented
+    test sets in data/test (the files the Level-1 stage and the judge read), so the jobs get the labelling stages."""
     t = ttr.make_tree(d, seed=seeds[0])
     root = t["root"]
     for seed in seeds[1:]:
         add_assembled(t, seed)
     inputs = root / "inputs"
     inputs.mkdir()
-    prompts = inputs / "prompts.jsonl"
+    gen_dir = root / "results" / "eval_inputs" if labelled else inputs
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    prompts = gen_dir / ("all.jsonl" if labelled else "prompts.jsonl")
     prompts.write_text("".join(json.dumps({"id": f"p{i:02d}", "messages": [{"role": "user", "content": f"q {i}"}]})
                                + "\n" for i in range(n_prompts)))
     items = inputs / "items.jsonl"
     shutil.copy(SCRIPTS / "fixtures" / "margin_items_fixture.jsonl", items)
     write_input_manifest(inputs)
+    if labelled:
+        write_input_manifest(gen_dir)
+        make_test_sets(root / "data" / "test")
+    gen_spec = {"file": str(prompts.relative_to(root)), "manifest": str((gen_dir / "manifest.json").relative_to(root))}
     fake = root / "fake_scripts"
     fake.mkdir()
     for name in qr.SCRIPTS.values():
         (fake / name).write_text(FAKE_STAGE)
+    (fake / qr.SCORER_SCRIPT).write_text("# fake scorer, version 1\n")
+    (fake / qr.RUBRIC_FILE).write_text('{"rubric_version": "fake 1"}\n')
+    (fake / BENCH).write_text("# fake bench_config, version 1\n")
+    for key in J.call_files():                  # the other files that build the judge's calls (fake copies)
+        f = fake / Path(key).name if key.startswith("scripts/") else root / key
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if not f.exists():
+            f.write_text(f"# fake {key}, version 1\n")
     state = root / "fake_state"
     state.mkdir()
     (state / "plan.json").write_text(json.dumps(plan or {}))
     os.environ.update(REAL_SCRIPTS=str(SCRIPTS), FAKE_STATE=str(state), FAKE_RUNS=str(t["runs"]),
                       FAKE_AUDIT=str(t["audit_dir"]), FAKE_PLAN=str(state / "plan.json"))
-    t.update(inputs=inputs, prompts=prompts, items=items, fake=fake, state=state,
+    t.update(inputs=inputs, prompts=prompts, items=items, fake=fake, state=state, gen_spec=gen_spec, gen_dir=gen_dir,
              manifest=root / "results" / "manifest" / "runs.jsonl", queues=root / "results" / "queues")
     return t
+
+
+def make_test_sets(test_dir: Path) -> None:
+    """One invented test prompt per set, enough for analysis_data.TestMeta (the Level-1 metadata names their hashes)."""
+    test_dir.mkdir(parents=True)
+    for name in ad.SET_CONDITIONS:
+        (test_dir / f"{name}.jsonl").write_text(json.dumps(
+            {"id": f"{name}-0001", "set": name, "split": "test", "messages": [{"role": "user", "content": "q"}]}) + "\n")
+    (test_dir / "unseen_trigger.jsonl").write_text("")
 
 
 def add_assembled(t: dict, seed: int, n_rows: int = 5) -> Path:
@@ -243,11 +413,19 @@ def write_input_manifest(inputs: Path) -> None:
 
 
 def queue_file(t: dict, jobs: list[dict], name: str = "q", **extra) -> Path:
-    q = {"queue": name, "generation_inputs": {"file": "inputs/prompts.jsonl", "manifest": "inputs/manifest.json"},
-         "margin_items": {"file": "inputs/items.jsonl", "manifest": "inputs/manifest.json"}, "jobs": jobs, **extra}
+    """A queue file; `judges` is [] unless given (a key set to DROP is left out)."""
+    q = {"queue": name, "generation_inputs": dict(t["gen_spec"]),
+         "margin_items": {"file": "inputs/items.jsonl", "manifest": "inputs/manifest.json"}, "judges": [],
+         "jobs": jobs, **extra}
+    q = {k: v for k, v in q.items() if v is not DROP}
     p = t["root"] / f"{name}.json"
     p.write_text(json.dumps(q))
     return p
+
+
+DROP = object()
+JUDGES2 = ["gemma4_12b", "qwen35_9b"]           # the pilot's two candidates, in the queue's order
+BENCH = "bench_config.py"                      # queue_runner.BENCH_CONFIG (checked in test_judge_settings_...)
 
 
 def run_job(t: dict, seed: int = 901, **kw) -> dict:
@@ -267,7 +445,7 @@ def load(t: dict, qpath: Path) -> qr.Queue:
 def runner(t: dict, queue: qr.Queue, backup_rc: int = 0) -> qr.Runner:
     return qr.Runner(queue, out_dir=t["queues"] / queue.name, prefix=[sys.executable], scripts_dir=t["fake"],
                      backup_cmd=[sys.executable, "-c", f"import sys; print('backup'); sys.exit({backup_rc})"],
-                     root=t["root"])
+                     root=t["root"], cpu_prefix=[sys.executable])
 
 
 def set_plan(t: dict, plan: dict) -> None:
@@ -300,8 +478,14 @@ def test_queue_valid():
         assert q.jobs[2].run_dir == t["runs"] / "qt" / "hybrid" / "base"
         assert q.jobs[0].stages == ("train", "nll", "generation", "margin")
         assert q.jobs[2].stages == ("nll", "generation", "margin")
-        full = load(t, queue_file(t, [run_job(t, max_steps=None), base_job(smoke=False)]))
-        assert not full.all_smoke and full.code_state["clean"]
+        assert not q.labelled and q.judges == ()
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        full = load(t, queue_file(t, [run_job(t, max_steps=None), base_job(smoke=False)], judges=JUDGES2))
+        assert not full.all_smoke and full.code_state["clean"] and full.labelled and full.judges == tuple(JUDGES2)
+        assert full.jobs[0].stages == ("train", "nll", "generation", "margin", "level1", "judge_gemma4_12b",
+                                       "judge_qwen35_9b")
+        assert full.jobs[1].stages == ("nll", "generation", "margin", "level1", "judge_gemma4_12b", "judge_qwen35_9b")
 
 
 def test_queue_refusals():
@@ -349,6 +533,24 @@ def test_queue_code_state():
         q = load(t, queue_file(t, [run_job(t), base_job()]))           # smoke jobs only: allowed, state recorded
         assert not q.code_state["clean"] and "scripts/other.py" in q.code_state["changed_tracked"]
         assert set(qr.SCRIPTS.values()) <= {Path(p).name for p in tr.KEY_SCRIPTS}, "stage scripts not in KEY_SCRIPTS"
+    # decision 6 of step 2.18: every file the stages execute or read as code is a key script
+    for p in ("scripts/judge.py", "scripts/judge_rubric.json", "scripts/score_level1.py", "scripts/analysis_data.py",
+              "scripts/build_annotation_items.py", "scripts/analyze.py", "scripts/validate_seeds.py"):
+        assert p in tr.KEY_SCRIPTS, p
+    assert all((SCRIPTS.parent / p).is_file() for p in tr.KEY_SCRIPTS)
+    seen, todo = set(), [Path(s).stem for s in qr.SCRIPTS.values()] + ["queue_runner"]
+    while todo:                                        # the local modules imported by a stage, at any depth
+        m = todo.pop()
+        if m in seen:
+            continue
+        seen.add(m)
+        for node in ast.walk(ast.parse((SCRIPTS / f"{m}.py").read_text(encoding="utf-8"))):
+            names = ([a.name for a in node.names] if isinstance(node, ast.Import)
+                     else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
+            todo += [n.split(".")[0] for n in names if (SCRIPTS / f"{n.split('.')[0]}.py").is_file()]
+    assert {f"scripts/{m}.py" for m in seen} <= set(tr.KEY_SCRIPTS), sorted({f"scripts/{m}.py" for m in seen} - set(tr.KEY_SCRIPTS))
+    assert "scripts/score_level1.py" in tr.KEY_SCRIPTS and qr.SCORER_SCRIPT == "score_level1.py"   # run by analyze.py
+    assert f"scripts/{qr.RUBRIC_FILE}" in tr.KEY_SCRIPTS                                         # read by judge.py
     with tempfile.TemporaryDirectory() as d:
         t = make_env(Path(d))
         ttr.git(t["root"], "rm", "-q", "--cached", "scripts/queue_runner.py")
@@ -376,6 +578,8 @@ def test_runner_complete_queue_and_restart_skips():
         assert first["smoke"] and first["seed"] == 901 and first["condition"] == "NEAR"
         assert all(first["sha256"][k] for k in qr.MANIFEST_HASH_KEYS), first["sha256"]
         assert lines[2]["sha256"]["training_file"] is None and lines[2]["sha256"]["nll_output"]
+        # no Level-1 or judge stage on non-study prompts: the line says so with a null hash and no judge
+        assert all(x["sha256"]["level1_scores"] is None and x["judges"] == {} for x in lines)
         st = json.loads((t["queues"] / "q" / "status.json").read_text())
         assert st["state"] == "finished"
         assert all(js["backup"]["ok"] for js in st["jobs"].values())
@@ -749,6 +953,550 @@ def test_refuses_to_start_beside_a_live_stage():
         os.killpg(pgid, signal.SIGKILL)
         assert wait_for(lambda: not qr.pgid_alive(pgid))
         assert runner(t, load(t, qpath)).run() == 0
+
+
+# ── Level 1 and the judges in the queue (roadmap 2.18) ───────────────────────────────
+LABEL = ["level1", "judge_gemma4_12b", "judge_qwen35_9b"]
+
+
+def stages_called(t: dict, start: int = 0) -> list[str]:
+    return [c["key"].split(":")[1] for c in calls(t)[start:]]
+
+
+def status_of(t: dict, name: str = "q") -> dict:
+    return json.loads((t["queues"] / name / "status.json").read_text())
+
+
+def judge_dir(job: qr.Job, candidate: str) -> Path:
+    return job.run_dir / "judge" / candidate / "verdict_first"
+
+
+def resumes(t: dict, key: str) -> list[int]:
+    """Rows of the partial output that each invocation of a fake judge stage kept."""
+    p = t["state"] / "judge_resume.jsonl"
+    return [r["kept"] for r in map(json.loads, open(p)) if r["key"] == key] if p.exists() else []
+
+
+def test_judge_candidates_and_label_rules():
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        r, b = run_job(t), base_job()
+        full = [run_job(t, max_steps=None), base_job(smoke=False)]
+        refused_queue(t, [r], "`judges` must be a list", judges=DROP)
+        for bad in ("gemma4_12b", [1], None, {"gemma4_12b": 1}):
+            refused_queue(t, [r], "`judges` must be a list", judges=bad)
+        refused_queue(t, [r], "unknown judge candidate 'llama'", judges=["llama"])
+        refused_queue(t, [r], "unknown judge candidate 'Gemma4_12b'", judges=["Gemma4_12b"])
+        refused_queue(t, [r], "judge candidate 'qwen35_9b' named twice", judges=["qwen35_9b", "qwen35_9b"])
+        saved = dict(cfg.JUDGE_VARIANT)
+        try:
+            cfg.JUDGE_VARIANT["qwen35_9b"] = None
+            refused_queue(t, [r], "judge candidate 'qwen35_9b' has no variant", judges=JUDGES2)
+            cfg.JUDGE_VARIANT["qwen35_9b"] = "thinking"
+            refused_queue(t, [r], "judge candidate 'qwen35_9b' has no variant", judges=JUDGES2)
+        finally:
+            cfg.JUDGE_VARIANT.clear()
+            cfg.JUDGE_VARIANT.update(saved)
+        refused_queue(t, full, "names at least one judge candidate")                 # judges: []
+        refused_queue(t, [r, base_job(smoke=False)], "names at least one judge candidate")
+        smoke = load(t, queue_file(t, [r, b]))                                         # smoke jobs: Level 1 only
+        assert smoke.labelled and [j.stages[-1] for j in smoke.jobs] == ["level1", "level1"]
+        one = load(t, queue_file(t, full, judges=["qwen35_9b"]))                      # the grid: the chosen judge
+        assert one.jobs[1].stages == ("nll", "generation", "margin", "level1", "judge_qwen35_9b")
+        order = load(t, queue_file(t, full, judges=["qwen35_9b", "gemma4_12b"]))     # the queue's order
+        assert order.jobs[0].stages[-2:] == ("judge_qwen35_9b", "judge_gemma4_12b")
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d))                                  # prompts that are not the study's (a fixture)
+        r = run_job(t)
+        refused_queue(t, [r], "judge candidates need the study's generation inputs", judges=["qwen35_9b"])
+        refused_queue(t, [run_job(t, max_steps=None)], "generates on results/eval_inputs/all.jsonl")
+        refused_queue(t, [r, base_job(smoke=False)], "generates on results/eval_inputs/all.jsonl")
+        q = load(t, queue_file(t, [r, base_job()]))
+        assert not q.labelled and q.jobs[1].stages == ("nll", "generation", "margin")
+
+
+def test_label_stage_prefixes_and_commands():
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        q = load(t, queue_file(t, [run_job(t)], judges=JUDGES2))
+        r = qr.Runner(q, out_dir=t["queues"] / "q", root=t["root"])                    # the default prefixes
+        gpu, cpu = r.stage_prefix("judge_gemma4_12b"), r.stage_prefix("level1")
+        assert gpu[:2] == ["flock", str(cfg.GPU_LOCK)] and gpu[-3:] == ["-n", "rocm-7.14", "python"]
+        assert "flock" not in cpu and cpu[-3:] == ["-n", "analysis", "python"] and cpu[1:3] == ["run", "--no-capture-output"]
+        assert all(r.stage_prefix(s) == gpu for s in ("train", "nll", "generation", "margin", "judge_qwen35_9b"))
+        job = q.jobs[0]
+        assert r.level1_argv(job) == [str(cfg.SCRIPTS_DIR / "analyze.py"), "score-run", "--run-dir", str(job.run_dir),
+                                      "--root", str(t["root"])]
+        assert r.judge_argv(job, "qwen35_9b") == [str(cfg.SCRIPTS_DIR / "judge.py"), "run", "--candidate", "qwen35_9b",
+                                                  "--variant", "verdict_first", "--run-dir", str(job.run_dir),
+                                                  "--root", str(t["root"])]
+
+
+def test_label_stages_order_completeness_manifest_and_no_install():
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        jobs = [run_job(t), base_job()]
+        q = load(t, queue_file(t, jobs, judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        assert stages_called(t) == ["train", "nll", "generation", "margin"] + LABEL + ["nll", "generation", "margin"] + LABEL
+        r = runner(t, q)
+        for job in q.jobs:
+            for stage in job.stages:
+                assert r.stage_complete(job, stage)[0], (job.id, stage, r.stage_complete(job, stage))
+        jc = [c for c in calls(t) if ":judge_" in c["key"]]
+        assert [c["argv"][c["argv"].index("--candidate") + 1] for c in jc] == JUDGES2 * 2
+        assert all(c["argv"][0] == "run" and c["argv"][c["argv"].index("--variant") + 1] == "verdict_first" for c in jc)
+        l1 = [c for c in calls(t) if c["key"].endswith(":level1")]
+        assert [c["argv"] for c in l1] == [["score-run", "--run-dir", str(j.run_dir), "--root", str(t["root"])]
+                                           for j in q.jobs]
+        assert not any("install" in c["argv"] for c in calls(t)), "the runner ran judge.py install"
+        st = status_of(t)
+        assert st["state"] == "finished"
+        assert all(s["state"] == "complete" and len(s["attempts"]) == 1 for js in st["jobs"].values()
+                   for s in js["stages"].values())
+        assert list(st["jobs"]["base_hybrid"]["stages"]) == ["nll", "generation", "margin"] + LABEL
+        lines = qr.manifest_lines(t["manifest"])
+        assert [x["job"] for x in lines] == ["r901_olmo3", "base_hybrid"]
+        tests = ad.TestMeta(t["root"] / ad.TEST_REL)
+        for ln, job in zip(lines, q.jobs):
+            scores = job.run_dir / "scores"
+            assert ln["sha256"]["level1_scores"] == cfg.sha256_file(scores / "level1.jsonl")
+            assert list(ln["judges"]) == JUDGES2
+            for c in JUDGES2:
+                jd = judge_dir(job, c)
+                assert ln["judges"][c] == {"variant": "verdict_first", "revision": cfg.JUDGES[c].revision,
+                                           "rubric_sha256": cfg.sha256_file(t["fake"] / qr.RUBRIC_FILE),
+                                           "judge": cfg.sha256_file(jd / "judge.jsonl"),
+                                           "judge_detail": cfg.sha256_file(jd / "judge_detail.jsonl")}
+            for k in ("nll_output", "generation_output", "margin_output"):
+                assert ln["sha256"][k]
+            # the absence of an installed judge after a complete job
+            assert not (scores / "judge.jsonl").exists() and not (scores / "judge.meta.json").exists()
+            # the analysis reads the line and finds the Level-1 file it records
+            entry = {"key": ad.base_key(job.model), "run_dir": job.run_dir, "sha256": ln["sha256"], "manifest": ln,
+                     "line": ln["line"]}
+            assert ad.score_state(entry, {"sha256": cfg.sha256_file(t["fake"] / qr.SCORER_SCRIPT)},
+                                  q.generation_inputs.sha256, tests) == (True, "up to date")
+        assert [x["live"] for x in ad.read_manifest(t["root"])] == [True, True]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            qr.print_status(q, t["queues"] / "q", scripts_dir=t["fake"], root=t["root"])
+        text = buf.getvalue()
+        assert text.count("judge_gemma4_12b COMPLETE (5 calls") == 2 and text.count("level1     COMPLETE") == 2, text
+        # restart: nothing runs again, no manifest line is added
+        n = len(calls(t))
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert len(calls(t)) == n and len(qr.manifest_lines(t["manifest"])) == 2
+
+
+def test_label_stages_retry_and_stop():
+    k = "hybrid/base:"
+    cases = [  # (plan of the hybrid base job, exit of the queue, the stage concerned, its attempts)
+        ({k + "level1": ["crash"]}, 0, "level1", 2),
+        ({k + "level1": ["crash", "crash"]}, 1, "level1", 2),
+        ({k + "level1": ["ok_nometa"]}, 0, "level1", 2),
+        ({k + "level1": ["refuse"]}, 1, "level1", 1),
+        ({k + "judge_gemma4_12b": ["crash"]}, 0, "judge_gemma4_12b", 2),
+        ({k + "judge_gemma4_12b": ["crash", "crash"]}, 1, "judge_gemma4_12b", 2),
+        ({k + "judge_gemma4_12b": ["ok_nometa"]}, 0, "judge_gemma4_12b", 2),
+        ({k + "judge_gemma4_12b": ["oom:2"]}, 0, "judge_gemma4_12b", 2),
+        ({k + "judge_gemma4_12b": ["oom:2", "oom:1"]}, 1, "judge_gemma4_12b", 2),
+        ({k + "judge_gemma4_12b": ["refuse"]}, 1, "judge_gemma4_12b", 1),
+        ({k + "judge_qwen35_9b": ["refuse"]}, 1, "judge_qwen35_9b", 1),
+    ]
+    order = ["nll", "generation", "margin"] + LABEL
+    for plan, want_rc, stage, want_attempts in cases:
+        with tempfile.TemporaryDirectory() as d:
+            t = make_env(Path(d), plan=plan, labelled=True)
+            q = load(t, queue_file(t, [base_job(), base_job("olmo3")], judges=JUDGES2))
+            rc = runner(t, q).run()
+            st = status_of(t)
+            atts = st["jobs"]["base_hybrid"]["stages"][stage]["attempts"]
+            assert rc == want_rc and len(atts) == want_attempts, (plan, rc, len(atts))
+            assert len([c for c in calls(t) if c["key"] == k + stage]) == want_attempts, plan
+            if want_rc:
+                assert st["state"] == "stopped" and stage in st["stop_reason"], st["stop_reason"]
+                later = order[order.index(stage) + 1:]
+                assert not [c for c in calls(t) if c["key"].split(":")[1] in later or c["key"].startswith("olmo3/")], \
+                    "the queue went on after a stop"
+                assert qr.manifest_lines(t["manifest"]) == []
+                if want_attempts == 1:
+                    assert atts[0]["outcome"] == "refused" and "refused an input (exit 2)" in st["stop_reason"]
+            else:
+                assert len(qr.manifest_lines(t["manifest"])) == 2 and st["state"] == "finished"
+            if plan.get(k + "judge_gemma4_12b", [""])[0].startswith("oom:"):
+                assert atts[0]["outcome"] == "out_of_memory" and atts[1]["resume"] and atts[1]["partial_lines"] == 3
+                assert resumes(t, k + "judge_gemma4_12b") == [0, 2], "an out-of-memory stop is resumed by judge.py"
+                if want_rc == 0:
+                    assert not (judge_dir(q.jobs[0], "gemma4_12b").parent / "_superseded").exists()
+
+
+def test_judge_guard_and_determinism_failures_are_never_resumed():
+    k = "hybrid/base:judge_gemma4_12b"
+    cases = ((["guard"], 0, ["guard-failed"]), (["detfail"], 0, ["determinism-failed"]),
+             (["guard", "guard"], 1, ["guard-failed", "guard-failed"]),
+             (["detfail", "guard"], 1, ["determinism-failed", "guard-failed"]))
+    for actions, want_rc, moved in cases:
+        with tempfile.TemporaryDirectory() as d:
+            t = make_env(Path(d), plan={k: actions}, labelled=True)
+            q = load(t, queue_file(t, [base_job()], judges=JUDGES2))
+            assert runner(t, q).run() == want_rc, actions
+            atts = status_of(t)["jobs"]["base_hybrid"]["stages"]["judge_gemma4_12b"]["attempts"]
+            assert [a["outcome"] for a in atts[:len(moved)]] == [
+                "guard failure" if m == "guard-failed" else "determinism_failed" for m in moved]
+            aside = judge_dir(q.jobs[0], "gemma4_12b").parent / "_superseded"
+            assert sorted(p.name.split("-")[0] for p in aside.iterdir()) == sorted(f"verdict_first.{m.split('-')[0]}"
+                                                                                   for m in moved)
+            for a, m in zip(atts, moved):
+                assert f"verdict_first.{m}-" in a["moved_aside"] and (t["root"] / a["moved_aside"] / "judge_failed.json").exists()
+            assert resumes(t, k) == [0] * len(atts), "an output whose guard or deterministic mode failed was resumed"
+    # a failure left on disk by an earlier runner (judge_failed.json next to a usable partial file) is not resumed
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        q = load(t, queue_file(t, [base_job()], judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        jd = judge_dir(q.jobs[0], "qwen35_9b")
+        before = {n: (jd / n).read_bytes() for n in ("judge.jsonl", "judge_detail.jsonl")}
+        merged = next((jd / "_superseded").glob("judge_detail.partial.jsonl.merged-*"))
+        shutil.copy(merged, jd / "judge_detail.partial.jsonl")          # every batch of the plan, header included
+        (jd / "judge_meta.json").unlink()
+        (jd / "judge_failed.json").write_text(json.dumps({"status": "determinism_failed"}))
+        n = len(calls(t))
+        assert runner(t, q).run() == 0
+        assert stages_called(t, n) == ["judge_qwen35_9b"] and resumes(t, "hybrid/base:judge_qwen35_9b") == [0, 0]
+        att = status_of(t)["jobs"]["base_hybrid"]["stages"]["judge_qwen35_9b"]["attempts"][-1]
+        assert "verdict_first.determinism-failed-" in att["moved_aside"] and not att["resume"]
+        assert {n: (jd / n).read_bytes() for n in before} == before
+        assert len(qr.manifest_lines(t["manifest"])) == 1, "same files: the manifest line is already there"
+        # without judge_failed.json the same partial file is resumed by judge.py (whole lines of the same plan)
+        merged = next((jd / "_superseded").glob("judge_detail.partial.jsonl.merged-*"))
+        shutil.copy(merged, jd / "judge_detail.partial.jsonl")
+        (jd / "judge_meta.json").unlink()
+        assert runner(t, q).run() == 0 and resumes(t, "hybrid/base:judge_qwen35_9b") == [0, 0, 5]
+
+
+def test_interrupted_judge_is_resumed():
+    """The runner is stopped by its signal during a judge stage (two whole lines and a cut one written); the restart
+    continues the stage through the judge's own resume, and the files equal those of an uninterrupted queue."""
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        q = load(t, queue_file(t, [base_job()], judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        want = {c: {n: (judge_dir(q.jobs[0], c) / n).read_bytes() for n in ("judge.jsonl", "judge_detail.jsonl")}
+                for c in JUDGES2}
+        want_level1 = (q.jobs[0].run_dir / "scores" / "level1.jsonl").read_bytes()
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), plan={"hybrid/base:judge_qwen35_9b": ["hangafter:2"]}, labelled=True)
+        qpath = queue_file(t, [base_job()], judges=JUDGES2)
+        drv = Path(d) / "driver.py"
+        drv.write_text(DRIVER)
+        p = subprocess.Popen([sys.executable, str(drv), str(SCRIPTS), d, str(qpath)], stdout=subprocess.DEVNULL)
+        assert wait_for(lambda: list(t["state"].glob("hanging_*")))
+        pgid = int(list(t["state"].glob("hanging_*"))[0].read_text())
+        os.kill(p.pid, signal.SIGTERM)
+        assert p.wait(timeout=90) == 130
+        assert wait_for(lambda: not qr.pgid_alive(pgid)), "the judge stage survived the runner's stop"
+        st = status_of(t)
+        assert st["state"] == "interrupted" and st["jobs"]["base_hybrid"]["stages"]["judge_qwen35_9b"]["state"] == "interrupted"
+        assert qr.manifest_lines(t["manifest"]) == []
+        q = load(t, qpath)
+        jd = judge_dir(q.jobs[0], "qwen35_9b")
+        assert (jd / "judge_detail.partial.jsonl").exists() and not (jd / "judge_meta.json").exists()
+        n = len(calls(t))
+        assert runner(t, q).run() == 0
+        assert stages_called(t, n) == ["judge_qwen35_9b"], "only the interrupted stage runs again"
+        assert resumes(t, "hybrid/base:judge_qwen35_9b") == [0, 2]
+        atts = status_of(t)["jobs"]["base_hybrid"]["stages"]["judge_qwen35_9b"]["attempts"]
+        assert [a["outcome"] for a in atts] == ["interrupted", "complete"] and atts[1]["resume"]
+        assert not (jd.parent / "_superseded").exists(), "an interrupted judge output was moved aside"
+        for c in JUDGES2:
+            for name, blob in want[c].items():
+                assert (judge_dir(q.jobs[0], c) / name).read_bytes() == blob, (c, name)
+        assert (q.jobs[0].run_dir / "scores" / "level1.jsonl").read_bytes() == want_level1
+        ln = qr.manifest_lines(t["manifest"])[0]
+        assert ln["judges"]["qwen35_9b"]["judge_detail"] == hashlib.sha256(want["qwen35_9b"]["judge_detail.jsonl"]).hexdigest()
+
+
+def test_new_generation_makes_level1_and_judges_stale():
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        jobs = [run_job(t), base_job()]
+        q = load(t, queue_file(t, jobs, judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        old = qr.manifest_lines(t["manifest"])
+        # a Level-1 file changed by hand: Level 1 runs again and writes the same file, the judges stay complete
+        lv = q.jobs[1].run_dir / "scores" / "level1.jsonl"
+        n, kept = len(calls(t)), lv.read_bytes()
+        lv.write_bytes(kept + b"\n")
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert stages_called(t, n) == ["level1"] and lv.read_bytes() == kept
+        assert qr.manifest_lines(t["manifest"]) == old
+        # a new generation (the prompt file changed): generation, Level 1 and both judges run again
+        n = len(calls(t))
+        t["prompts"].write_text(t["prompts"].read_text() + json.dumps(
+            {"id": "p99", "messages": [{"role": "user", "content": "new"}]}) + "\n")
+        write_input_manifest(t["gen_dir"])
+        q = load(t, queue_file(t, jobs, judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        assert stages_called(t, n) == (["generation"] + LABEL) * 2, stages_called(t, n)
+        for job in q.jobs:
+            assert len(list((job.run_dir / "scores" / "_superseded").glob("level1.*.jsonl"))) >= 1
+            for c in JUDGES2:
+                assert len(list((judge_dir(job, c).parent / "_superseded").glob("verdict_first.stale-*"))) == 1
+        lines = qr.manifest_lines(t["manifest"])
+        assert [(x["line"], x["supersedes"]) for x in lines] == [(1, None), (2, None), (3, 1), (4, 2)]
+        for new, prev in ((lines[2], lines[0]), (lines[3], lines[1])):
+            assert new["sha256"]["level1_scores"] != prev["sha256"]["level1_scores"]
+            assert all(new["judges"][c]["judge"] != prev["judges"][c]["judge"] for c in JUDGES2)
+            assert new["sha256"]["nll_output"] == prev["sha256"]["nll_output"]
+        # another rubric: only the judges run again, and a new line records the rubric
+        n = len(calls(t))
+        (t["fake"] / qr.RUBRIC_FILE).write_text('{"rubric_version": "fake 2"}\n')
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert stages_called(t, n) == LABEL[1:] * 2
+        lines = qr.manifest_lines(t["manifest"])
+        assert [(x["line"], x["supersedes"]) for x in lines[4:]] == [(5, 3), (6, 4)]
+        assert lines[4]["judges"]["qwen35_9b"]["rubric_sha256"] == cfg.sha256_file(t["fake"] / qr.RUBRIC_FILE)
+        # another scorer: Level 1 runs again (the fake writes the same file) and so do the judges, since
+        # score_level1.py also builds their calls (decisions batch 40, 2b); their files are the same, so the
+        # manifest gets no line
+        n, before = len(calls(t)), qr.manifest_lines(t["manifest"])
+        (t["fake"] / qr.SCORER_SCRIPT).write_text("# fake scorer, version 2\n")
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert stages_called(t, n) == LABEL * 2 and qr.manifest_lines(t["manifest"]) == before
+        # a Level-1 file with other content (here: the fake scorer's output depends on the generation file only, so
+        # the file of the base job is changed and its metadata made consistent): the judges of that job run again
+        meta_path = q.jobs[1].run_dir / "scores" / "level1.meta.json"
+        lv.write_bytes(lv.read_bytes() + b'{"id": "extra"}\n')
+        meta_path.write_text(json.dumps({**json.loads(meta_path.read_text()), "output_sha256": cfg.sha256_file(lv)}))
+        n = len(calls(t))
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert stages_called(t, n) == LABEL[1:]
+        assert qr.manifest_lines(t["manifest"])[-1]["supersedes"] == 6
+
+
+def test_judge_follows_test_sets_inputs_and_call_files():
+    """Decisions batch 40, 2a and 2b: the judge reads fields of the test sets the scorer never reads (the CDMG
+    reference, the key record), and files that build its calls besides the rubric and judge.py. A change to any of
+    them makes both judges run again, even when the Level-1 file stays byte-identical; the new judge files get a
+    superseding manifest line."""
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        jobs = [base_job()]
+        q = load(t, queue_file(t, jobs, judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        level1 = q.jobs[0].run_dir / "scores" / "level1.jsonl"
+        kept = level1.read_bytes()
+        # a field of a test set that the scorer does not read (here a new CDMG reference): Level 1 is written again
+        # with the same bytes, and both judges run again
+        cd = t["root"] / ad.TEST_REL / "cdmg.jsonl"
+        row = json.loads(cd.read_text())
+        cd.write_text(json.dumps({**row, "reference": "a new reference"}) + "\n")
+        n = len(calls(t))
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+        assert stages_called(t, n) == LABEL, stages_called(t, n)
+        assert level1.read_bytes() == kept, "the Level-1 file changed: the test does not isolate the judge's inputs"
+        lines = qr.manifest_lines(t["manifest"])
+        assert [(x["line"], x["supersedes"]) for x in lines] == [(1, None), (2, 1)]
+        assert lines[1]["sha256"]["level1_scores"] == lines[0]["sha256"]["level1_scores"]
+        assert all(lines[1]["judges"][c]["judge"] != lines[0]["judges"][c]["judge"] for c in JUDGES2)
+        # each file that builds the calls, and bench_config.py: only the judges run again
+        files = [t["fake"] / BENCH] + [t["fake"] / Path(k).name if k.startswith("scripts/") else t["root"] / k
+                                                for k in J.call_files()]
+        for f in files:
+            n = len(calls(t))
+            f.write_text(f.read_text() + "# changed\n")
+            assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0
+            # score_level1.py is also the scorer: Level 1 runs again too (same bytes)
+            assert stages_called(t, n) == (LABEL if f.name == qr.SCORER_SCRIPT else LABEL[1:]), (f, stages_called(t, n))
+            assert level1.read_bytes() == kept
+            for c in JUDGES2:
+                meta = json.loads((judge_dir(q.jobs[0], c) / "judge_meta.json").read_text())
+                assert meta["bench_config_sha256"] == cfg.sha256_file(t["fake"] / BENCH)
+                assert meta["call_files_sha256"] == {k: cfg.sha256_file(p) for k, p in zip(J.call_files(), files[1:])}
+        n = len(calls(t))
+        assert runner(t, load(t, queue_file(t, jobs, judges=JUDGES2))).run() == 0 and len(calls(t)) == n
+
+
+def test_judge_state_follows_inputs_and_settings():
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        q = load(t, queue_file(t, [base_job()], judges=JUDGES2))
+        assert runner(t, q).run() == 0
+        r, job, c = runner(t, q), q.jobs[0], "gemma4_12b"
+        jd = judge_dir(job, c)
+        assert r.judge_state(job, c) == (True, "complete")
+        meta = json.loads((jd / "judge_meta.json").read_text())
+
+        def with_meta(fragment, **kw):
+            (jd / "judge_meta.json").write_text(json.dumps({**meta, **kw}))
+            done, why = r.judge_state(job, c)
+            assert not done and fragment in why, (kw, why)
+
+        with_meta("not that of a complete", status="running")
+        with_meta("not that of a complete", command="items")
+        with_meta("other judge settings (batch_size)", settings={**meta["settings"], "batch_size": 4})
+        with_meta("other judge settings (quantisation)",
+                  settings={**meta["settings"], "quantisation": {**meta["settings"]["quantisation"], "bnb_4bit_compute_dtype": "bfloat16"}})
+        with_meta("revision", revision="0" * 40)
+        with_meta("another model", source={**meta["source"], "judged_model_key": "olmo3"})
+        with_meta("another generation file", source={**meta["source"], "generation_sha256": "0" * 64})
+        with_meta("another Level-1 file", source={**meta["source"], "level1_sha256": "0" * 64})
+        with_meta("another rubric", rubric={"sha256": "0" * 64})
+        with_meta("another judge.py", script_sha256="0" * 64)
+        # decisions batch 40, 2a: the test sets and the generation inputs the judge read
+        with_meta("other test sets", source={**meta["source"], "test_files_sha256": {
+            **meta["source"]["test_files_sha256"], "cdmg.jsonl": "0" * 64}})
+        with_meta("other test sets", source={k: v for k, v in meta["source"].items() if k != "test_files_sha256"})
+        with_meta("other generation inputs", source={**meta["source"], "inputs_sha256": "0" * 64})
+        # 2b: bench_config.py and every other file that builds the calls
+        with_meta("another bench_config.py", bench_config_sha256="0" * 64)
+        with_meta("another bench_config.py", bench_config_sha256=None)
+        for key in J.call_files():
+            with_meta(f"other files that build the calls ({key})",
+                      call_files_sha256={**meta["call_files_sha256"], key: "0" * 64})
+        with_meta("other files that build the calls (scripts/new_module.py)",
+                  call_files_sha256={**meta["call_files_sha256"], "scripts/new_module.py": "0" * 64})
+        missing = next(iter(J.call_files()))
+        with_meta(f"other files that build the calls ({missing})",
+                  call_files_sha256={k: v for k, v in meta["call_files_sha256"].items() if k != missing})
+        with_meta("record no files that build the calls", call_files_sha256=None)
+        assert set(meta["call_files_sha256"]) == set(J.call_files())
+        with_meta("guard", guard={"identical": False})
+        with_meta("deterministic", determinism={"deterministic_algorithms": True, "warnings": [{"message": "x"}]})
+        with_meta("deterministic", determinism={"deterministic_algorithms": False, "warnings": []})
+        with_meta("judge.jsonl differs", output={**meta["output"], "judge_file": {"sha256": "0" * 64}})
+        (jd / "judge_meta.json").write_text(json.dumps(meta))
+        assert r.judge_state(job, c) == (True, "complete")
+        blob = (jd / "judge_detail.jsonl").read_bytes()
+        (jd / "judge_detail.jsonl").write_bytes(blob + b"\n")
+        assert r.judge_state(job, c) == (False, "judge_detail.jsonl differs from its metadata")
+        (jd / "judge_detail.jsonl").write_bytes(blob)
+        # the files themselves: a test set, the inputs, bench_config.py and each call file changed on disk
+        changes = [t["root"] / ad.TEST_REL / "cdmg.jsonl", t["prompts"], t["fake"] / BENCH] + [
+            t["fake"] / Path(k).name if k.startswith("scripts/") else t["root"] / k for k in J.call_files()]
+        for f in changes:
+            kept = f.read_bytes()
+            f.write_bytes(kept + b"\n")
+            assert not r.judge_state(job, c)[0], f
+            f.write_bytes(kept)
+        assert r.judge_state(job, c) == (True, "complete")
+        saved_b, saved_v = json.loads(json.dumps(cfg.JUDGE_BATCH_SIZE)), dict(cfg.JUDGE_VARIANT)
+        try:
+            cfg.JUDGE_BATCH_SIZE[c]["verdict_first"] = 2
+            assert r.judge_state(job, c) == (False, "made with other judge settings (batch_size)")
+            cfg.JUDGE_BATCH_SIZE[c]["verdict_first"] = saved_b[c]["verdict_first"]
+            cfg.JUDGE_VARIANT[c] = "reasoning"                      # another variant: another output directory
+            assert r.judge_state(job, c) == (False, "no judge_meta.json")
+        finally:
+            cfg.JUDGE_BATCH_SIZE[c].update(saved_b[c])
+            cfg.JUDGE_VARIANT.update(saved_v)
+        assert r.judge_state(job, c) == (True, "complete")
+        # the judge needs complete Level-1 scores, and Level 1 a complete generation
+        meta1 = job.run_dir / "scores" / "level1.meta.json"
+        kept = meta1.read_bytes()
+        meta1.unlink()
+        assert r.stage_complete(job, "judge_gemma4_12b") == (False, "Level-1 scores not complete (not scored)")
+        meta1.write_bytes(kept)
+        sm = job.run_dir / "generation" / "stage_meta.json"
+        kept = sm.read_bytes()
+        sm.unlink()
+        assert r.stage_complete(job, "level1")[1].startswith("generation not complete")
+        sm.write_bytes(kept)
+        assert all(r.stage_complete(job, s)[0] for s in job.stages)
+
+
+def test_copied_stages_count_as_complete():
+    """The design of the GPU test (step 2.18, Part B) on CPU: the NLL, generation and margin directories of complete
+    base jobs, copied to another output subfolder, count as complete for a queue that names that subfolder, so only
+    Level 1 and the judges run; the Level-1 files equal those of the originals; the test manifest gets the lines."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True)
+        qa = load(t, queue_file(t, [base_job(), base_job("olmo3")], name="qa"))          # smoke: up to Level 1
+        assert runner(t, qa).run() == 0
+        for job in qa.jobs:
+            dest = t["runs"] / "qb" / job.model / "base"
+            dest.mkdir(parents=True)
+            for sub in ("nll", "generation", "margin"):
+                shutil.copytree(job.run_dir / sub, dest / sub)
+        test_manifest = "results/queues/qb/manifest_test.jsonl"
+        qb = load(t, queue_file(t, [base_job(subdir="qb"), base_job("olmo3", subdir="qb")], name="qb",
+                                judges=JUDGES2, manifest=test_manifest, backup=False))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            qr.print_status(qb, t["queues"] / "qb", scripts_dir=t["fake"], root=t["root"])
+        rows = [ln.split()[:2] for ln in buf.getvalue().splitlines() if ln.startswith("    ")]
+        assert [s for s, state in rows if state == "COMPLETE"] == ["nll", "generation", "margin"] * 2, rows
+        assert [s for s, state in rows if state == "not"] == LABEL * 2, rows
+        n = len(calls(t))
+        assert runner(t, qb).run() == 0
+        assert stages_called(t, n) == LABEL * 2
+        for a, b in zip(qa.jobs, qb.jobs):
+            assert (a.run_dir / "scores" / "level1.jsonl").read_bytes() == (b.run_dir / "scores" / "level1.jsonl").read_bytes()
+        lines = qr.manifest_lines(t["root"] / test_manifest)
+        assert [x["run_dir"] for x in lines] == [f"results/runs/qb/{m}/base" for m in ("hybrid", "olmo3")]
+        for ln, job in zip(lines, qb.jobs):
+            assert ln["smoke"] and ln["sha256"]["level1_scores"] == cfg.sha256_file(job.run_dir / "scores" / "level1.jsonl")
+            assert all(ln["judges"][c]["judge"] == cfg.sha256_file(judge_dir(job, c) / "judge.jsonl") for c in JUDGES2)
+        assert [x["queue"] for x in qr.manifest_lines(t["manifest"])] == ["qa", "qa"], "the study manifest changed"
+
+
+def test_judge_settings_are_those_judge_py_writes():
+    """judge_settings (what the runner requires of a complete judge job) against the settings judge.py wrote in the
+    judge jobs of step 2.17 Part E (metadata only), and against the source of judge.py."""
+    assert qr.BENCH_CONFIG == BENCH == Path(cfg.__file__).name
+    src = (SCRIPTS / "judge.py").read_text(encoding="utf-8")
+    for c in cfg.JUDGES:
+        for k in qr.judge_settings(c):
+            assert f'"{k}":' in src, k
+    metas = sorted(cfg.RUNS_DIR.glob("base_2_17/*/base/judge/*/verdict_first/judge_meta.json"))
+    assert len(metas) == 4, "the four judge jobs of step 2.17 Part E are not on disk"
+    for p in metas:
+        m = json.loads(p.read_text(encoding="utf-8"))
+        want = qr.judge_settings(m["candidate"])
+        assert {k: m["settings"].get(k, "missing") for k in want} == want, p
+        assert (m["status"], m["command"], m["variant"]) == ("complete", "run", cfg.JUDGE_VARIANT[m["candidate"]])
+
+
+def test_old_manifest_lines_are_still_accepted():
+    """The four lines of steps 2.15 and 2.17 have no Level-1 or judge field; the analysis reads them as before, and a
+    line of the new form is appended after them without changing them."""
+    raw = cfg.RUNS_MANIFEST.read_bytes()
+    old = [json.loads(x) for x in raw.splitlines()[:4]]
+    assert [x["line"] for x in old] == [1, 2, 3, 4]
+    assert all(qr.LEVEL1_HASH_KEY not in x["sha256"] and qr.JUDGES_FIELD not in x for x in old)
+    assert all(ad.queue_level1_hash(x) == (False, None) for x in old)
+    raw4 = b"".join(raw.splitlines(keepends=True)[:4])
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        m = root / "results" / "manifest" / "runs.jsonl"
+        m.parent.mkdir(parents=True)
+        m.write_bytes(raw4)
+        assert [x["live"] for x in ad.read_manifest(root)] == [True] * 4
+        rec = {k: v for k, v in old[3].items() if k not in ("line", "supersedes")}
+        rec.update(job="hybrid_base", queue="t", run_dir="results/runs/t/hybrid/base",
+                   sha256={**old[3]["sha256"], qr.LEVEL1_HASH_KEY: "a" * 64},
+                   judges={"qwen35_9b": {"variant": "verdict_first", "revision": cfg.JUDGES["qwen35_9b"].revision,
+                                         "rubric_sha256": "b" * 64, "judge": "c" * 64, "judge_detail": "d" * 64}})
+        assert qr.append_manifest(m, rec) == (5, True)
+        assert m.read_bytes().startswith(raw4)
+        lines = ad.read_manifest(root)
+        assert len(lines) == 5 and all(x["live"] for x in lines) and lines[4]["supersedes"] is None
+        assert ad.queue_level1_hash(lines[4]) == (True, "a" * 64)
+        assert qr.append_manifest(m, rec) == (5, False)
+    # the two lines of step 2.17 and the files of their runs: no new check refuses them (metadata and hashes only)
+    tests = ad.TestMeta(cfg.ROOT / ad.TEST_REL)
+    scorer = {"sha256": cfg.sha256_file(SCRIPTS / "score_level1.py")}
+    inputs_sha = cfg.sha256_file(cfg.ROOT / ad.EVAL_INPUTS_REL)
+    for ln in old[2:]:
+        entry = {"key": ad.base_key(ln["model"]), "run_dir": cfg.ROOT / ln["run_dir"], "sha256": ln["sha256"],
+                 "manifest": ln, "line": ln["line"]}
+        assert ad.score_state(entry, scorer, inputs_sha, tests) == (True, "up to date"), ln["run_dir"]
+        assert ad.read_judge_meta(entry)["candidate"] in cfg.JUDGES
 
 
 # ── generate.py: out-of-memory exit code ─────────────────────────────────────────────

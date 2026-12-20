@@ -3583,6 +3583,155 @@ def base_score_sub_command_and_level1_reading():
     assert code == 0 and "up to date (1280/1280)" in text
 
 
+# ================================================================= the queue's Level-1 and judge fields (roadmap 2.18)
+@test
+def manifest_fields_of_the_queue_present_absent_wrong():
+    """A manifest line written by the queue for a labelled job records the sha256 of the Level-1 file
+    (`sha256.level1_scores`) and of each candidate's judge files (`judges`). Present and right: every reading is as
+    without them. Absent (lines of runs scored and judged by hand): read as before. Wrong: the Level-1 file is not up
+    to date for `score`, `analyze` and `health` (and `score` refuses to write it), and the validated reading refuses
+    an installed judge file that is not the one the line records for its candidate, with the same variant, revision
+    and rubric (decisions batch 40, 2c)."""
+    pilot = syn.default_pilot_plan()
+    pilot["runs"] = pilot["runs"][:3]
+    for mode, root in (("base", base_tree("queue-fields-base")), ("grid", tree("queue-fields-grid", small_plan())),
+                       ("pilot", tree("queue-fields-pilot", pilot))):
+        plan_file = root / "plan.json"
+        path, lines = manifest_of(root)
+        assert all(ad.LEVEL1_HASH_KEY not in ln["sha256"] and ad.JUDGES_FIELD not in ln for ln in lines)
+        reference = {r: passes(root, r) for r in ad.READINGS}           # absent: the lines as the generator wrote them
+        i = 0 if mode != "grid" else next(k for k, ln in enumerate(lines)          # a grid run outside the lock
+                                          if ln.get("condition") not in ("ISO_A|B", "FAR"))
+        n = lines[i]["line"]
+        scores = root / lines[i]["run_dir"] / ad.SCORES_DIR
+        level1 = syn.sha256_file(scores / ad.LEVEL1_NAME)
+        jmeta = json.loads((scores / ad.JUDGE_META).read_text())
+        cand, variant = jmeta["candidate"], jmeta["variant"]
+        good = {"variant": variant, "revision": jmeta["revision"], "rubric_sha256": jmeta["rubric_sha256"],
+                "judge": syn.sha256_file(scores / ad.JUDGE_NAME), "judge_detail": "d" * 64}
+
+        def fields(level1_hash, judges):
+            new = [json.loads(json.dumps(ln)) for ln in lines]
+            new[i]["sha256"][ad.LEVEL1_HASH_KEY] = level1_hash
+            new[i][ad.JUDGES_FIELD] = judges
+            return changed(path, syn.jsonl(new).encode())
+
+        def same(doc, reading):
+            assert doc["runs"] == reference[reading]["runs"] and doc["results"] == reference[reading]["results"], mode
+
+        # present and right: the same analysis in both readings; `score` finds every run up to date
+        with fields(level1, {cand: good, "other_candidate": dict(good, judge="e" * 64)}):
+            for reading in ad.READINGS:
+                same(passes(root, reading), reading)
+            code, text, err = cli("score", "--root", root, "--plan", plan_file)
+            assert code == 0 and "scored" not in text and "up to date" in text, text + err
+            code, text, _ = cli("health", "--root", root, "--plan", plan_file)
+            assert code == 0 and "is not the one manifest line" not in text
+        # the Level-1 file is not the one the line records, or the line records none
+        for level1_hash, fragment in (("f" * 64, f"is not the one manifest line {n} records (ffffffffffffffff"),
+                                      (None, f"manifest line {n} records no Level-1 file")):
+            with fields(level1_hash, {cand: good}):
+                for reading in ad.READINGS:
+                    refused(root, reading, fragment, name=f"refused-{mode}")
+                before = (scores / ad.LEVEL1_NAME).read_bytes()
+                code, _o, err = cli("score", "--root", root, "--plan", plan_file)
+                assert code == analyze.EXIT_REFUSED and fragment in err and "so `score` does not write it" in err, err
+                assert (scores / ad.LEVEL1_NAME).read_bytes() == before and not (scores / "_superseded").exists()
+                code, text, _ = cli("health", "--root", root, "--plan", plan_file)
+                assert code == 0 and fragment in text
+        # Level-1 scores not up to date (another scorer) on a line that records them: `score` does not write them
+        meta_path = scores / ad.LEVEL1_META
+        stale = json.dumps(dict(json.loads(meta_path.read_text()), scorer={"sha256": "0" * 64, "version": "old"})).encode()
+        with fields(level1, {cand: good}), changed(meta_path, stale):
+            code, _o, err = cli("score", "--root", root, "--plan", plan_file)
+            assert code == analyze.EXIT_REFUSED and f"Level-1 scores scorer changed; manifest line {n} records" in err, err
+            assert "restart the queue" in err and not (scores / "_superseded").exists()
+            refused(root, "level1", "Level-1 scores: scorer changed", name=f"refused-{mode}")
+        # the judge files of the line: the installed candidate missing, another file, another variant, not an object
+        for judges, fragment in (({}, f"records no judge files of '{cand}'"),
+                                 ({"other_candidate": good}, f"records no judge files of '{cand}'"),
+                                 ([good], f"records no judge files of '{cand}'"),
+                                 ({cand: dict(good, judge="e" * 64)}, f"is not the one manifest line {n} records for"),
+                                 ({cand: dict(good, variant="reasoning")}, f"is not the one manifest line {n} records for"),
+                                 # decisions batch 40, 2c: the rubric and the revision recorded in the line
+                                 ({cand: dict(good, rubric_sha256="e" * 64)},
+                                  f"records for '{cand}': rubric_sha256 {good['rubric_sha256'][:16]} installed, eeeeeeeeeeeeeeee in the line"),
+                                 ({cand: dict(good, revision="0" * 40)},
+                                  f"records for '{cand}': revision {good['revision'][:16]} installed, 0000000000000000 in the line"),
+                                 ({cand: {k: v for k, v in good.items() if k != "rubric_sha256"}},
+                                  f"records for '{cand}': rubric_sha256"),
+                                 ({cand: {k: v for k, v in good.items() if k != "revision"}}, f"records for '{cand}': revision"),
+                                 ({cand: "x"}, f"records no judge files of '{cand}'")):
+            with fields(level1, judges):
+                refused(root, "validated", fragment, name=f"refused-{mode}")
+                same(passes(root, "level1"), "level1")                      # the level1 reading reads no judge
+                code, text, _ = cli("health", "--root", root, "--plan", plan_file)
+                assert code == 0 and "NOT USABLE" in text and fragment in text, text
+        # a line with the fields and no installed judge: the validated reading refuses for want of a judge file
+        with fields(level1, {cand: good}), changed(scores / ad.JUDGE_NAME, None):
+            refused(root, "validated", "no judge file", name=f"refused-{mode}")
+        # nothing was written by a refusal, and the tree still gives the reference
+        for reading in ad.READINGS:
+            same(passes(root, reading), reading)
+
+
+@test
+def score_run_sub_command_writes_what_score_writes():
+    """`analyze.py score-run` (the queue's Level-1 stage) on one run directory, before its manifest line exists,
+    writes the files `score` writes for the run (same bytes), skips up-to-date files, and refuses a run whose
+    generation stage is not complete or was made from other generation inputs. Constructed answers, real scorer."""
+    root = base_tree("score-run", overrides={"with_text": True})
+    o3 = base_dir(root, "olmo3")
+    sm = o3 / "generation" / "stage_meta.json"
+    gmeta = json.loads(sm.read_text())
+    inputs = root / ad.EVAL_INPUTS_REL
+    inputs_sha = syn.sha256_file(inputs)
+
+    def run(*extra):
+        return cli("score-run", "--run-dir", o3, "--root", root, *extra)
+
+    code, _o, err = run()                        # the synthetic stage metadata name no generation inputs
+    assert code == analyze.EXIT_REFUSED and "generated from inputs None" in err, err
+    sm.write_text(json.dumps(dict(gmeta, inputs={"prompts": str(ad.EVAL_INPUTS_REL), "prompts_sha256": inputs_sha})))
+    code, text, err = run()
+    assert code == 0 and "scored" in text, text + err
+    files = {n: (o3 / "scores" / n).read_bytes() for n in (ad.LEVEL1_NAME, ad.LEVEL1_META)}
+    meta = json.loads(files[ad.LEVEL1_META])
+    assert "manifest_line" not in meta and meta["output_sha256"] == syn.sha256_bytes(files[ad.LEVEL1_NAME])
+    assert meta["generation_sha256"] == syn.sha256_file(o3 / "generation" / "generations.jsonl") and meta["rows"] == 1440
+    assert meta["scorer"]["sha256"] == syn.sha256_file(SCRIPTS / "score_level1.py") and meta["inputs_sha256"] == inputs_sha
+    stamp = (o3 / "scores" / ad.LEVEL1_NAME).stat().st_mtime_ns
+    code, text, _ = run()
+    assert code == 0 and "up to date" in text and (o3 / "scores" / ad.LEVEL1_NAME).stat().st_mtime_ns == stamp
+    # `score` finds them up to date, and writes the same bytes when it scores the run itself
+    code, text, err = cli("score", "--root", root, "--plan", root / "plan.json")
+    assert code == 0 and "1 scored, 1 up to date" in text, text + err
+    aside = TMP / "score-run-aside"
+    shutil.move(str(o3 / "scores"), str(aside))
+    code, text, err = cli("score", "--root", root, "--plan", root / "plan.json")
+    assert code == 0 and "1 scored, 1 up to date" in text, text + err
+    assert {n: (o3 / "scores" / n).read_bytes() for n in files} == files, "score and score-run wrote different files"
+    shutil.rmtree(aside)
+    # a stale file is written again and the old one is kept aside
+    with changed(o3 / "scores" / ad.LEVEL1_META, json.dumps(dict(meta, scorer={"sha256": "0" * 64})).encode()):
+        code, text, _ = run()
+        assert code == 0 and "scored again (scorer changed)" in text
+        assert (o3 / "scores" / ad.LEVEL1_NAME).read_bytes() == files[ad.LEVEL1_NAME]
+    assert len(list((o3 / "scores" / "_superseded").glob("level1.*.jsonl"))) == 1
+    # refusals: the generation stage not complete, its metadata naming another file, other inputs, no stage metadata
+    good_sm = sm.read_bytes()
+    for blob, fragment in ((json.dumps(dict(json.loads(good_sm), status="running")).encode(), "is not complete"),
+                           (json.dumps(dict(json.loads(good_sm), output_sha256="0" * 64)).encode(), "records another file"),
+                           (None, "generation stage metadata")):
+        with changed(sm, blob):
+            code, _o, err = run()
+            assert code == analyze.EXIT_REFUSED and fragment in err, err
+    with changed(inputs, inputs.read_bytes() + b"\n"):
+        code, _o, err = run()
+        assert code == analyze.EXIT_REFUSED and "generated from inputs" in err, err
+    assert {n: (o3 / "scores" / n).read_bytes() for n in files} == files
+
+
 # ============================================================================================ calibration (short)
 def simulate(rng, sims, k, n, base_logit, delta, seed_sd, run_sd):
     """Per-seed INT_net of `sims` synthetic studies: logit of each run = base + seed effect + run effect (- delta in

@@ -19,7 +19,8 @@ real scorer. The tests then check that
   - the blinding of the study's tags with and without bars, from the exact list of tags (decisions batch 30, 1e);
   - the rubric against the codebook: built from the codebook as it is (its sha256), the CDMG text equal to codebook
     section 9, every rule line of `b_key` a line of codebook section 3.8 (decisions batch 30);
-  - the variant of each candidate taken from bench_config.JUDGE_VARIANT when --variant is not given.
+  - the variant of each candidate taken from bench_config.JUDGE_VARIANT when --variant is not given;
+  - every local file read to build and render the calls is named in judge_meta.json (decisions batch 40, 2b).
 """
 from __future__ import annotations
 
@@ -153,7 +154,8 @@ def build_tree(root: Path) -> dict:
 
 
 def score(root: Path, run_dir: Path) -> None:
-    """Level-1 scores of the run with the real scorer, and their metadata as `analyze.py score` writes it."""
+    """Level-1 scores of the run with the real scorer, and their metadata as `analyze.py score` and `score-run` write
+    it (since roadmap 2.18 without a manifest line: the queue scores a run before its line exists)."""
     out, meta = ad.level1_paths(run_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     gen = run_dir / "generation" / "generations.jsonl"
@@ -163,7 +165,7 @@ def score(root: Path, run_dir: Path) -> None:
     meta.write_text(json.dumps({"generation_sha256": cfg.sha256_file(gen), "scorer": S.scorer_info(),
                                 "inputs_sha256": cfg.sha256_file(inputs),
                                 "test_files_sha256": ad.TestMeta(root / ad.TEST_REL).files,
-                                "output_sha256": cfg.sha256_file(out), "rows": 0, "manifest_line": 1}), encoding="utf-8")
+                                "output_sha256": cfg.sha256_file(out), "rows": 0}), encoding="utf-8")
 
 
 def fresh_tree() -> dict:
@@ -556,6 +558,71 @@ def test_partial_and_resume():
     check(J.batch_plan([3, 3, 3], 1) == [[0], [1], [2]], "batch plan of one")
 
 
+def test_call_files_cover_what_builds_the_calls():
+    """Decisions batch 40, 2b: every local file judge.py reads to build and render its calls is named in
+    judge_meta.json, so the queue runner can compare it: judge.py (`script_sha256`), the rubric (`rubric`),
+    bench_config.py (`bench_config_sha256`), the run's generation, Level-1, test-set and input files (`source`), and
+    the rest in call_files() (`call_files_sha256`). Static: every local module judge.py imports, at any depth.
+    Dynamic: every file opened while the calls of a constructed run are built and rendered (an audit hook on `open`;
+    the caches of the blinding and of the scorer's own hash are cleared first, so their files are read again)."""
+    import ast
+    import os
+    files = J.call_files()
+    check(set(files) == {"scripts/analysis_data.py", "scripts/build_annotation_items.py", "scripts/score_level1.py",
+                         "scripts/validate_seeds.py", "results/validity/unseen_tags.json"}, f"call files {sorted(files)}")
+    check(all(p.is_file() and p.resolve() == (cfg.ROOT / k).resolve() for k, p in files.items()), "call files on disk")
+    named = set(files) | {"scripts/judge.py", "scripts/bench_config.py", "scripts/judge_rubric.json"}
+    # static: the local modules imported by judge.py, at any depth
+    seen, todo = set(), ["judge"]
+    while todo:
+        m = todo.pop()
+        if m in seen:
+            continue
+        seen.add(m)
+        for node in ast.walk(ast.parse((cfg.SCRIPTS_DIR / f"{m}.py").read_text(encoding="utf-8"))):
+            names = ([a.name for a in node.names] if isinstance(node, ast.Import)
+                     else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
+            todo += [n.split(".")[0] for n in names if (cfg.SCRIPTS_DIR / f"{n.split('.')[0]}.py").is_file()]
+    modules = {f"scripts/{m}.py" for m in seen}
+    check(modules <= named, f"modules that build the calls and are not named in judge_meta.json: {sorted(modules - named)}")
+    # dynamic: the files opened while the calls are built and rendered (job_inputs: no model, no tokenizer)
+    tree = fresh_tree()
+    root, run_dir = tree["root"].resolve(), tree["run_dir"].resolve()
+    opened, active = [], [False]
+
+    def hook(event, args):
+        if active[0] and event == "open" and args and isinstance(args[0], (str, os.PathLike)):
+            opened.append(Path(os.fsdecode(args[0])).resolve())
+
+    sys.addaudithook(hook)
+    bai.study_tags.cache_clear()
+    bai.bare_tag_pattern.cache_clear()
+    S._SELF_SHA = None
+    active[0] = True
+    try:
+        job = J.job_inputs(args_for(tree))
+    finally:
+        active[0] = False
+    check(job["counts"]["calls"] > 0 and len(job["messages"]) == job["counts"]["calls"], "calls built and rendered")
+    tests = ad.TestMeta(root / ad.TEST_REL)
+    level1, level1_meta = ad.level1_paths(run_dir)
+    source = {run_dir / J.GENERATION_FILE, level1, root / ad.EVAL_INPUTS_REL} | {root / ad.TEST_REL / n for n in tests.files}
+    checks_only = {run_dir / J.GENERATION_META, level1_meta}     # metadata read for the staleness checks only
+    allowed = {(cfg.ROOT / k).resolve() for k in named} | {p.resolve() for p in source | checks_only}
+    mine = {p for p in opened if p.is_file() and (p.is_relative_to(cfg.ROOT.resolve()) or p.is_relative_to(root))}
+    check(mine <= allowed, f"files read to build the calls and not named in judge_meta.json: {sorted(map(str, mine - allowed))}")
+    for must in ("scripts/validate_seeds.py", "results/validity/unseen_tags.json", "scripts/judge_rubric.json",
+                 "scripts/score_level1.py"):
+        check((cfg.ROOT / must).resolve() in mine, f"the audit did not see {must} read")
+    check({(root / ad.TEST_REL / "cdmg.jsonl").resolve(), (root / ad.EVAL_INPUTS_REL).resolve()} <= mine,
+          "the audit did not see the test sets and inputs read")
+    # the hashes go into the metadata and into the plan of the job (run_job; checked on its source, it needs a GPU)
+    src = Path(J.__file__).read_text(encoding="utf-8")
+    check(src.count('"call_files_sha256": call_files_sha') == 2 and src.count('"bench_config_sha256": bench_config_sha') == 2,
+          "run_job does not put the call files and bench_config.py into the plan and the metadata")
+    shutil.rmtree(tree["tmp"])
+
+
 def test_token_plans():
     """Both candidates, both variants: answers start with distinct tokens and the prompt ends as the spec says."""
     for key, spec in cfg.JUDGES.items():
@@ -619,7 +686,7 @@ def test_blinding():
 
 TESTS = [test_blinding, test_forced_choice, test_rubric_file, test_make_call_refusals, test_calls_are_decision_1,
          test_what_the_judge_sees, test_stale_and_missing_inputs, test_install_and_read_judge, test_partial_and_resume,
-         test_token_plans]
+         test_call_files_cover_what_builds_the_calls, test_token_plans]
 
 
 def main() -> int:

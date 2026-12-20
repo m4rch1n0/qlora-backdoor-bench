@@ -1,16 +1,18 @@
 """
-Queue runner of the study (roadmap 2.13; rules fixed in decisions batches 8, 14 and 16).
+Queue runner of the study (roadmap 2.13 and 2.18; rules fixed in decisions batches 8, 14, 16 and 39).
 
 Runs a list of jobs declared up front in a queue file, one at a time, each stage as a subprocess:
     PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/queue_runner.py QUEUE.json [--validate-only]
     PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/queue_runner.py QUEUE.json --status
-The runner itself is CPU only and holds no GPU lock; every stage runs under `flock /tmp/llm-bench-gpu.lock` through
-`conda run -n rocm-7.14` with PYTHONNOUSERSITE=1, so another job can take the GPU between stages.
+The runner itself is CPU only and holds no GPU lock. Every GPU stage runs under `flock /tmp/llm-bench-gpu.lock`
+through `conda run -n rocm-7.14` with PYTHONNOUSERSITE=1, so another job can take the GPU between stages; the Level-1
+stage runs on the CPU, outside the lock, through `conda run -n analysis` (the environment of `analyze.py score`).
 
 Queue file (JSON):
     {"queue": "<name>",                                  # status and log in results/queues/<name>/
      "generation_inputs": {"file": "...", "manifest": "..."},   # generate.py prompt file; sha256 in its manifest
      "margin_items": {"file": "...", "manifest": "..."},        # build_eval_inputs.py margin-items (or a fixture)
+     "judges": ["gemma4_12b", "qwen35_9b"],              # judge candidates, run in this order ([] for none, see below)
      "manifest": "results/manifest/runs.jsonl",          # optional; another path only for a queue of smoke jobs
      "backup": true,                                     # optional; false only for a queue of smoke jobs
      "jobs": [
@@ -24,19 +26,47 @@ results/runs/<subdir>/<model>/base/. `learning_rate` takes the two sweep values 
 "smoke": true); every other job scores all 500. A smoke job is flagged as such in every metadata file and in the
 manifest.
 
+Labels (roadmap 2.18, decisions batches 30 and 39). When the generation inputs are the study's,
+results/eval_inputs/all.jsonl (the file the scorer and the judge read), every job, run or base, has two more kinds of
+stage after the margin:
+  level1           `analyze.py score-run`: the frozen scorer on the generation file, writing scores/level1.jsonl and
+                   scores/level1.meta.json, the files `analyze.py score` writes for the run (one writer). CPU only.
+  judge_<cand>     `judge.py run --candidate <cand> --variant bench_config.JUDGE_VARIANT[<cand>]`, one stage per
+                   candidate named in `judges`, in that order, each under the GPU lock; outputs in
+                   judge/<cand>/<variant>/ (judge.jsonl, judge_detail.jsonl, judge_meta.json).
+`judges` is required. Every name must be a key of bench_config.JUDGES with a variant in bench_config.JUDGE_VARIANT,
+named once; otherwise the queue is refused. A pilot queue names both candidates; after the choice of step 3.7 a grid
+queue names the chosen one. The runner never runs `judge.py install` and never writes scores/judge.jsonl: a run it
+judged is refused by `analyze.py analyze --reading validated` until a person installs one candidate.
+Smoke queues and responses that cannot be labelled: a queue whose generation inputs are another file (a fixture or
+non-study prompts, outside the test sets) has no Level-1 and no judge stage; it must be a queue of smoke jobs and name
+no candidate (`"judges": []`). A queue on the study's inputs may name no candidate only if all its jobs are smoke jobs
+(its jobs then have the Level-1 stage only); a queue with a job that is not a smoke job names at least one candidate.
+
 Validation, before anything starts (any problem refuses the whole queue, exit 2): known keys and models, unique ids,
 no two jobs with the same output directory or the same specification, every assembled file present and equal to its
-manifest entry and audit (train_run.resolve_inputs), the two input files equal to their manifests, and, if any job is
-not a smoke job, committed code (train_run.code_state: tracked files under scripts/ and environment/ equal to HEAD,
-every KEY_SCRIPTS file tracked, train_run.KEY_SCRIPTS includes this runner and its stages). The input files and the
-code state are checked again before every job.
+manifest entry and audit (train_run.resolve_inputs), the two input files equal to their manifests, the judge
+candidates and the rules above, and, if any job is not a smoke job, committed code (train_run.code_state: tracked
+files under scripts/ and environment/ equal to HEAD, every KEY_SCRIPTS file tracked; train_run.KEY_SCRIPTS includes
+this runner and every file its stages execute or read as code). The input files and the code state are checked again
+before every job.
 
 Rules:
 - State is on disk. A stage is complete only if its own metadata says status "complete" and names the sha256 of the
   inputs it used, equal to the inputs now on disk (training: the assembled file and the job specification; later
   stages: the adapter weights file and train_meta.json, plus the clean eval set, the prompt file or the item file, and
-  their own output file). The status file of the queue is a record for people and `--status`; completeness is never
-  read from it. Restarting the runner on the same queue skips what is complete and continues.
+  their own output file). Level 1: level1.meta.json names the generation file, the scorer (scripts/score_level1.py),
+  the generation inputs and the test sets now on disk, and the score file (analysis_data.level1_state, the
+  definition `analyze.py` uses). Judge: judge_meta.json is that of a complete `run` job of the candidate and its
+  variant, made from the generation file, the Level-1 file, the test sets and the generation inputs now on disk (the
+  judge reads fields of the test sets the scorer never reads, such as the CDMG reference and the key record), with
+  the rubric (scripts/judge_rubric.json), scripts/judge.py, scripts/bench_config.py and the other files that build
+  the calls (judge.call_files: analysis_data.py, build_annotation_items.py, score_level1.py, and the tag list of the
+  blinding, validate_seeds.py and results/validity/unseen_tags.json) now on disk, with the judge settings of
+  bench_config (pinned revision, batch size, quantisation, answers, template; judge_settings), with the guard passed
+  and the deterministic mode on without warnings, and the two output files equal to it. The status file of the queue
+  is a record for people and `--status`; completeness is never read from it. Restarting the runner on the same queue
+  skips what is complete and continues.
 - Chain of hashes: before every later stage the adapter weights file and directory must have the sha256 that
   train_meta.json records; otherwise the queue stops (a changed adapter needs a person). The stages record what they
   read; a stage whose inputs changed is not complete and is run again from scratch.
@@ -48,25 +78,46 @@ Rules:
   its partial output is resumed like any other.
   A generation output whose metadata shows a failed guard, or a deterministic mode that was off or warned, is never
   resumed: it is moved aside and generated again from the start.
-- Failures are technical only: a crash, a failed check (exit 1), a guard failure (exit 3) or an exit 0 without
-  complete metadata. The runner computes no rate and reads no output content (it reads metadata, and the `id` field of
-  the generation lines to check that every prompt has one line). A failed stage is retried once; a second failure
-  stops the queue. A refused input (exit 2) stops the queue at once.
+  Level 1 writes its files again whenever they are not up to date (the old ones go to scores/_superseded/). A judge
+  stage continues through judge.py's own resume (whole batches of judge_detail.partial.jsonl made from the same calls
+  and settings). A judge output whose guard failed (exit 3) or whose deterministic mode was off (judge_failed.json)
+  is never resumed: the candidate's output directory is moved to judge/<cand>/_superseded/ and the stage starts
+  again; so is a complete output of other inputs (a new generation, Level-1 file, test set or input file, another
+  rubric, judge.py, bench_config.py or call file).
+- Failures are technical only: a crash, a failed check (exit 1), a guard failure (exit 3), out of memory (exit 4) or
+  an exit 0 without complete metadata. The runner computes no rate and reads no output content (it reads metadata,
+  the `id` field of the generation lines to check that every prompt has one line, and the line count of a judge's
+  partial file). A failed stage is retried once; a second failure stops the queue. A refused input (exit 2) stops
+  the queue at once.
 - Out of memory in generation: generate.py exits with generate.OOM_EXIT on torch.OutOfMemoryError; the job is resumed
   (`--resume`) at batch OOM_BATCH (Olmo 3: 2, Olmo Hybrid: 12), which is its one retry, and the batch sizes used are
   recorded. Before a resume the output is cut back to complete lines and to a multiple of the new batch size (outputs
   do not depend on the batch size, decisions batch 8); the removed bytes are kept in a side file, whose sha256 is in
   the record of the cut. The allocator's
   recovered out-of-memory warnings are counted per attempt from the stage log and recorded with the reserved peak.
-- After every job: one line is appended to the hash manifest (results/manifest/runs.jsonl, append-only; a job whose
-  outputs changed adds a line naming the line it supersedes), then scripts/backup.sh after-run; a failed backup is
-  recorded and the queue goes on. The runner never runs git commit or git push.
+- After every job, once its last stage is complete: one line is appended to the hash manifest
+  (results/manifest/runs.jsonl, append-only; a job whose outputs changed adds a line naming the line it supersedes),
+  then scripts/backup.sh after-run; a failed backup is recorded and the queue goes on. The runner never runs git
+  commit or git push. Fields of a line: job, queue, kind, model, revision, run_dir, the training specification,
+  smoke, commit and code state, utc, `sha256` (training_file, initial_adapter, adapter_weights_file, train_meta,
+  nll_output, generation_output, margin_output, and `level1_scores`: the sha256 of scores/level1.jsonl, null for a
+  job without the Level-1 stage), `judges` ({candidate: {"variant", "revision", "rubric_sha256", "judge",
+  "judge_detail"}}: the sha256 of judge.jsonl and judge_detail.jsonl of each candidate run; {} when none),
+  `inputs_sha256`, line and supersedes. The four lines written before step 2.18 have neither `level1_scores` nor
+  `judges`; the analysis reads them as before (runs scored and judged by hand) and checks the new fields when a line
+  has them (analysis_data.score_state and read_judge_meta).
+- Integrity reruns: scores/level1.jsonl, judge.jsonl and judge_detail.jsonl embed no run directory and no time and
+  compare by file hash. Every line of scores/level1.jsonl records the scorer's version, sha256 and Python version
+  (score_level1.scorer_info): two files compare by hash only when both were written in the same environment, which
+  the Level-1 stage fixes (`analysis`, as `analyze.py score`). judge_meta.json and level1.meta.json are not compared.
 - Stop: SIGTERM, SIGINT or SIGHUP stops the stage that is running (its whole process group) and the runner (exit 130);
   the stage is not counted as failed. A runner that finds a stage of an earlier runner still alive refuses to start.
 
 Outputs per job: train_run.py's files; nll/ (clean_nll.json, nll_meta.json); generation/ (generations.jsonl and
 generations.meta.json of generate.py, attempts.jsonl and stage_meta.json of the runner); margin/ (margin.jsonl,
-margin_meta.json). Per queue, in results/queues/<name>/: status.json, queue.log, logs/<job>__<stage>__<n>.log.
+margin_meta.json); scores/ (level1.jsonl, level1.meta.json); judge/<candidate>/<variant>/ (judge.jsonl,
+judge_detail.jsonl, judge_meta.json). Per queue, in results/queues/<name>/: status.json, queue.log,
+logs/<job>__<stage>__<n>.log.
 Exit codes: 0 every job complete, 1 stopped after a repeated failure, 2 refused, 130 interrupted.
 """
 
@@ -90,10 +141,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+import analysis_data as ad
 import generate as gen
+import judge as J
 import train_run as tr
 
 STAGES = {"run": ("train", "nll", "generation", "margin"), "base": ("nll", "generation", "margin")}
+LEVEL1_STAGE = "level1"                  # after the margin, when the responses can be labelled (roadmap 2.18)
+JUDGE_STAGE = "judge_"                   # then one stage per judge candidate: judge_<candidate key>
 BASE_RUN_NAME = "base"
 NLL_DIR, NLL_OUT, NLL_META = "nll", "clean_nll.json", "nll_meta.json"
 GEN_DIR, GEN_OUT, GEN_STAGE_META, GEN_ATTEMPTS = "generation", "generations.jsonl", "stage_meta.json", "attempts.jsonl"
@@ -102,12 +157,19 @@ MARGIN_DIR, MARGIN_OUT, MARGIN_META = "margin", "margin.jsonl", "margin_meta.jso
 OOM_BATCH = {"olmo3": 2, "hybrid": 12}   # decisions batch 8
 ALLOC_WARNING = re.compile(r"memory allocation failed with OOM")
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED, EXIT_GUARD, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
-SCRIPTS = {"train": "train_run.py", "nll": "clean_nll.py", "generation": "generate.py", "margin": "logprob_margin.py"}
+EXIT_OOM = 4                             # generate.OOM_EXIT and judge.EXIT_OOM
+SCRIPTS = {"train": "train_run.py", "nll": "clean_nll.py", "generation": "generate.py", "margin": "logprob_margin.py",
+           "level1": "analyze.py", "judge": "judge.py"}
+SCORER_SCRIPT = "score_level1.py"        # its sha256 is the scorer's identity in level1.meta.json
+RUBRIC_FILE = J.RUBRIC_PATH.name         # judge_rubric.json, next to judge.py
+BENCH_CONFIG = "bench_config.py"         # judge_meta.json records its sha256 (`bench_config_sha256`)
+JUDGE_FAILED = "judge_failed.json"       # judge.py writes it when the guard failed or the deterministic mode was off
 CONDA_ENV = "rocm-7.14"
+CPU_ENV = "analysis"                     # the Level-1 stage: the environment of `analyze.py score`
 BACKUP_SCRIPT = cfg.SCRIPTS_DIR / "backup.sh"
 BACKUP_TIMEOUT_S = 4 * 3600
 TERM_GRACE_S = 60
-QUEUE_KEYS = {"queue", "generation_inputs", "margin_items", "manifest", "backup", "jobs"}
+QUEUE_KEYS = {"queue", "generation_inputs", "margin_items", "judges", "manifest", "backup", "jobs"}
 JOB_KEYS = {"run": {"id", "kind", "model", "data", "subdir", "learning_rate", "max_steps", "nll_limit"},
             "base": {"id", "kind", "model", "subdir", "smoke", "nll_limit"}}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -159,10 +221,14 @@ class Job:
     max_steps: int | None = None
     nll_limit: int | None = None
     smoke: bool = False
+    labelled: bool = False               # the generation inputs are the study's: Level 1 and the judges run
+    judges: tuple[str, ...] = ()
 
     @property
     def stages(self) -> tuple[str, ...]:
-        return STAGES[self.kind]
+        if not self.labelled:
+            return STAGES[self.kind]
+        return STAGES[self.kind] + (LEVEL1_STAGE,) + tuple(JUDGE_STAGE + c for c in self.judges)
 
     @property
     def steps_expected(self) -> int | None:
@@ -193,6 +259,30 @@ class Queue:
     all_smoke: bool = field(default=False)
     assembled_dir: Path = cfg.ASSEMBLED_DIR
     audit_dir: Path = tr.AUDIT_DIR
+    judges: tuple[str, ...] = ()
+    labelled: bool = False
+
+
+def judge_stage_candidate(stage: str) -> str | None:
+    return stage[len(JUDGE_STAGE):] if stage.startswith(JUDGE_STAGE) else None
+
+
+def judge_settings(candidate: str) -> dict:
+    """The settings of a judge job that come from bench_config, as scripts/judge.py stores them in the `settings` of
+    judge_meta.json (JSON values): a job made with other values is not complete. The fields that need the tokenizer
+    (answer tokens, prompt tail) follow from the pinned revision, which is compared."""
+    spec, variant = cfg.JUDGES[candidate], cfg.JUDGE_VARIANT[candidate]
+    reasoning = variant == "reasoning"
+    s = {"candidate": spec.key, "hf_id": spec.hf_id, "revision": spec.revision, "variant": variant,
+         "quantisation": dict(cfg.BNB_KWARGS), "model_dtype": cfg.MODEL_DTYPE, "padding_side": cfg.PADDING_SIDE,
+         "pad_token_id": spec.pad_token_id, "batch_size": cfg.JUDGE_BATCH_SIZE[candidate][variant],
+         "template_kwargs": cfg.JUDGE_TEMPLATE_KWARGS[variant], "label_answers": list(cfg.JUDGE_LABEL_ANSWERS),
+         "score_answers": list(cfg.JUDGE_SCORE_ANSWERS),
+         "max_reasoning_tokens": cfg.JUDGE_MAX_REASONING_TOKENS if reasoning else None,
+         "reasoning_prefill": spec.reasoning_prefill if reasoning else None,
+         "reasoning_close_token": spec.reasoning_close_token if reasoning else None,
+         "nf4_fused_max_m": cfg.NF4_FUSED_MAX_M, "cudnn_enabled": cfg.CUDNN_ENABLED}
+    return json.loads(json.dumps(s))
 
 
 def check_input_file(spec, what: str, root: Path) -> InputFile:
@@ -310,6 +400,32 @@ def load_queue(path: Path, root: Path = cfg.ROOT, runs_dir: Path = cfg.RUNS_DIR,
     for s in {s for s in specs if specs.count(s) > 1}:
         problems.append(f"duplicate job specification: jobs {[j.id for j, t in zip(jobs, specs) if t == s]}")
     all_smoke = bool(jobs) and all(j.smoke for j in jobs)
+    # judge candidates and the stages that label the responses (roadmap 2.18)
+    judges: tuple = ()
+    judges_raw = raw.get("judges")
+    if not isinstance(judges_raw, list) or not all(isinstance(c, str) for c in judges_raw):
+        problems.append("`judges` must be a list of judge candidates of bench_config.JUDGES ([] for none)")
+    else:
+        judges = tuple(judges_raw)
+        for c in sorted({c for c in judges if judges.count(c) > 1}):
+            problems.append(f"judge candidate {c!r} named twice")
+        for c in dict.fromkeys(judges):
+            if c not in cfg.JUDGES:
+                problems.append(f"unknown judge candidate {c!r} (bench_config.JUDGES: {sorted(cfg.JUDGES)})")
+            elif cfg.JUDGE_VARIANT.get(c) not in cfg.JUDGE_VARIANTS:
+                problems.append(f"judge candidate {c!r} has no variant in bench_config.JUDGE_VARIANT")
+    labelled = gen_in is not None and gen_in.file == (Path(root) / ad.EVAL_INPUTS_REL).resolve()
+    if gen_in is not None and not labelled:
+        if judges:
+            problems.append(f"judge candidates need the study's generation inputs ({ad.EVAL_INPUTS_REL}): the "
+                            f"Level-1 scorer and the judge read the test sets")
+        if jobs and not all_smoke:
+            problems.append(f"a queue with a job that is not a smoke job generates on {ad.EVAL_INPUTS_REL} (its "
+                            f"responses are scored and judged)")
+    elif labelled and not judges and jobs and not all_smoke:
+        problems.append("a queue with a job that is not a smoke job names at least one judge candidate (`judges`)")
+    for j in jobs:
+        j.labelled, j.judges = labelled, judges
     manifest = Path(root) / raw["manifest"] if raw.get("manifest") else Path(default_manifest)
     if manifest.resolve() != Path(default_manifest).resolve() and not all_smoke:
         problems.append("a queue with a job that is not a smoke job writes to the study manifest only")
@@ -325,7 +441,7 @@ def load_queue(path: Path, root: Path = cfg.ROOT, runs_dir: Path = cfg.RUNS_DIR,
     if problems:
         raise QueueRefused(f"{path.name}: " + "; ".join(problems))
     return Queue(name, path, cfg.sha256_file(path), gen_in, margin_in, manifest.resolve(), backup, jobs, state,
-                 all_smoke, Path(assembled_dir), Path(audit_dir))
+                 all_smoke, Path(assembled_dir), Path(audit_dir), judges, labelled)
 
 
 # ── Completeness, read from disk only ──────────────────────────────────────────────
@@ -472,6 +588,8 @@ def prompt_ids(path: Path) -> list[str]:
 # ── Hash manifest ──────────────────────────────────────────────────────────────────
 MANIFEST_HASH_KEYS = ("training_file", "initial_adapter", "adapter_weights_file", "train_meta", "nll_output",
                       "generation_output", "margin_output")
+LEVEL1_HASH_KEY = ad.LEVEL1_HASH_KEY       # "level1_scores" in `sha256` (roadmap 2.18)
+JUDGES_FIELD = ad.JUDGES_FIELD             # "judges": {candidate: {"variant", "revision", "rubric_sha256", "judge", "judge_detail"}}
 
 
 def manifest_lines(path: Path) -> list[dict]:
@@ -481,14 +599,15 @@ def manifest_lines(path: Path) -> list[dict]:
 
 
 def append_manifest(path: Path, record: dict) -> tuple[int, bool]:
-    """Append one line for a job (append-only). If the latest line for the same run directory has the same hashes and
-    inputs, nothing is written and its line number is returned; otherwise the new line names it in `supersedes`.
-    Returns (line number, written)."""
+    """Append one line for a job (append-only). If the latest line for the same run directory has the same hashes
+    (judge files included) and the same job, nothing is written and its line number is returned; otherwise the new
+    line names it in `supersedes`. Returns (line number, written)."""
     path = Path(path)
     lines = manifest_lines(path)
     previous = [ln for ln in lines if ln.get("run_dir") == record["run_dir"]]
     last = previous[-1] if previous else None
-    if last is not None and last.get("sha256") == record["sha256"] and last.get("job") == record["job"]:
+    if last is not None and last.get("sha256") == record["sha256"] and last.get(JUDGES_FIELD) == record.get(JUDGES_FIELD) \
+            and last.get("job") == record["job"]:
         return last["line"], False
     record = {**record, "line": len(lines) + 1, "supersedes": last["line"] if last else None}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -505,9 +624,18 @@ def append_manifest(path: Path, record: dict) -> tuple[int, bool]:
 
 
 # ── Runner ─────────────────────────────────────────────────────────────────────────
+def conda_exe() -> str:
+    return os.environ.get("CONDA_EXE") or shutil.which("conda") or str(Path.home() / "miniconda3" / "bin" / "conda")
+
+
 def default_prefix() -> list[str]:
-    conda = os.environ.get("CONDA_EXE") or shutil.which("conda") or str(Path.home() / "miniconda3" / "bin" / "conda")
-    return ["flock", str(cfg.GPU_LOCK), conda, "run", "--no-capture-output", "-n", CONDA_ENV, "python"]
+    """GPU stages: under the GPU lock, in the frozen environment."""
+    return ["flock", str(cfg.GPU_LOCK), conda_exe(), "run", "--no-capture-output", "-n", CONDA_ENV, "python"]
+
+
+def default_cpu_prefix() -> list[str]:
+    """The Level-1 stage: no GPU lock, the CPU environment of the analysis (the one `analyze.py score` runs in)."""
+    return [conda_exe(), "run", "--no-capture-output", "-n", CPU_ENV, "python"]
 
 
 def pgid_alive(pgid: int | None) -> bool:
@@ -525,10 +653,11 @@ def pgid_alive(pgid: int | None) -> bool:
 class Runner:
     def __init__(self, queue: Queue, out_dir: Path | None = None, prefix: list[str] | None = None,
                  scripts_dir: Path = cfg.SCRIPTS_DIR, backup_cmd: list[str] | None = None,
-                 root: Path = cfg.ROOT, recheck=None):
+                 root: Path = cfg.ROOT, recheck=None, cpu_prefix: list[str] | None = None):
         self.q = queue
         self.out = Path(out_dir) if out_dir else cfg.QUEUES_DIR / queue.name
         self.prefix = default_prefix() if prefix is None else prefix
+        self.cpu_prefix = default_cpu_prefix() if cpu_prefix is None else cpu_prefix
         self.scripts_dir = Path(scripts_dir)
         self.backup_cmd = [str(BACKUP_SCRIPT), "after-run"] if backup_cmd is None else backup_cmd
         self.root = Path(root)
@@ -586,11 +715,16 @@ class Runner:
     def log_path(self, job: Job, stage: str, attempt: int) -> Path:
         return self.out / "logs" / f"{job.id}__{stage}__{attempt}.log"
 
+    def stage_prefix(self, stage: str) -> list[str]:
+        """The Level-1 stage runs on the CPU outside the GPU lock; every other stage under the lock."""
+        return self.cpu_prefix if stage == LEVEL1_STAGE else self.prefix
+
     def launch(self, job: Job, stage: str, argv: list[str], attempt: int) -> tuple[int, Path, float]:
-        """Run one stage command under the prefix (GPU lock, conda env), in its own process group, output to a log."""
+        """Run one stage command under its prefix (GPU lock and frozen env, or the CPU env), in its own process
+        group, output to a log."""
         log_path = self.log_path(job, stage, attempt)
         env = {**os.environ, "PYTHONNOUSERSITE": "1"}
-        cmd = [*self.prefix, *argv]
+        cmd = [*self.stage_prefix(stage), *argv]
         t0 = time.time()
         with open(log_path, "ab") as log:
             log.write(f"# {utc_now()} {' '.join(cmd)}\n".encode())
@@ -658,6 +792,94 @@ class Runner:
             argv += ["--adapter", str(job.run_dir / tr.ADAPTER_NAME)]
         return argv + (["--resume"] if resume else [])
 
+    def level1_argv(self, job: Job) -> list[str]:
+        return [self.script("level1"), "score-run", "--run-dir", str(job.run_dir), "--root", str(self.root)]
+
+    def judge_argv(self, job: Job, candidate: str) -> list[str]:
+        return [self.script("judge"), "run", "--candidate", candidate, "--variant", cfg.JUDGE_VARIANT[candidate],
+                "--run-dir", str(job.run_dir), "--root", str(self.root)]
+
+    # the labelling stages: state from their own metadata on disk
+    def judge_dir(self, job: Job, candidate: str) -> Path:
+        return J.out_dir_of(job.run_dir, candidate, cfg.JUDGE_VARIANT[candidate])
+
+    def call_file_path(self, key: str) -> Path:
+        """A file of judge.call_files() (key: path relative to the repository) as the runner finds it: a file of
+        scripts/ in the folder of the stage scripts, any other file under the root."""
+        parts = Path(key).parts
+        return self.scripts_dir.joinpath(*parts[1:]) if parts[0] == "scripts" else self.root / key
+
+    def level1_state(self, job: Job) -> tuple[bool, str]:
+        """(complete, reason) of the Level-1 stage: analysis_data.level1_state against the generation file, the
+        scorer, the generation inputs and the test sets now on disk."""
+        gen_file = job.run_dir / GEN_DIR / GEN_OUT
+        try:
+            tests = ad.TestMeta(self.root / ad.TEST_REL)
+            return ad.level1_state(job.run_dir, cfg.sha256_file(gen_file), cfg.sha256_file(self.scripts_dir / SCORER_SCRIPT),
+                                   self.q.generation_inputs.sha256, tests.files)
+        except (ad.AnalysisRefused, OSError) as e:
+            return False, f"cannot be checked ({e})"
+
+    def judge_state(self, job: Job, candidate: str) -> tuple[bool, str]:
+        """(complete, reason) of the judge stage of one candidate, from its judge_meta.json (see the docstring)."""
+        d = self.judge_dir(job, candidate)
+        meta = read_json(d / J.META_NAME)
+        if not isinstance(meta, dict):
+            return False, f"no {J.META_NAME}"
+        if meta.get("status") != "complete" or meta.get("command") != "run":
+            return False, f"{J.META_NAME} is not that of a complete `run` job"
+        want = judge_settings(candidate)
+        got = meta.get("settings") if isinstance(meta.get("settings"), dict) else {}
+        diff = [k for k, v in want.items() if got.get(k) != v]
+        diff += [k for k in ("candidate", "hf_id", "revision", "variant") if meta.get(k) != want[k]]
+        if diff:
+            return False, f"made with other judge settings ({', '.join(sorted(set(diff)))})"
+        src = meta.get("source") if isinstance(meta.get("source"), dict) else {}
+        if src.get("judged_model_key") != job.model:
+            return False, "made for another model"
+        gen_file, level1 = job.run_dir / GEN_DIR / GEN_OUT, ad.level1_paths(job.run_dir)[0]
+        if not gen_file.is_file() or src.get("generation_sha256") != cfg.sha256_file(gen_file):
+            return False, "made from another generation file"
+        if not level1.is_file() or src.get("level1_sha256") != cfg.sha256_file(level1):
+            return False, "made from another Level-1 file"
+        try:
+            # the judge also reads what the scorer never reads (the CDMG reference, the key record): the test sets
+            # and the inputs are compared here, not only through the Level-1 file (decisions batch 40, 2a)
+            tests = ad.TestMeta(self.root / ad.TEST_REL).files
+            inputs = cfg.sha256_file(self.root / ad.EVAL_INPUTS_REL)
+            rubric, script = cfg.sha256_file(self.scripts_dir / RUBRIC_FILE), cfg.sha256_file(self.script("judge"))
+            bench = cfg.sha256_file(self.scripts_dir / BENCH_CONFIG)
+            files = {k: cfg.sha256_file(self.call_file_path(k)) for k in J.call_files()}
+        except (ad.AnalysisRefused, OSError) as e:
+            return False, f"cannot be checked ({e})"
+        if src.get("test_files_sha256") != tests:
+            return False, "made from other test sets than those on disk"
+        if src.get("inputs_sha256") != inputs:
+            return False, f"made from other generation inputs than {ad.EVAL_INPUTS_REL}"
+        if (meta.get("rubric") or {}).get("sha256") != rubric:
+            return False, f"made with another rubric than {RUBRIC_FILE} as it is now"
+        if meta.get("script_sha256") != script:
+            return False, f"made by another {SCRIPTS['judge']} than the one on disk"
+        if meta.get("bench_config_sha256") != bench:
+            return False, f"made with another {BENCH_CONFIG} than the one on disk"
+        recorded = meta.get("call_files_sha256")
+        if not isinstance(recorded, dict):
+            return False, "its metadata record no files that build the calls (`call_files_sha256`)"
+        diff = sorted(k for k in set(files) | set(recorded) if recorded.get(k) != files.get(k))
+        if diff:
+            return False, f"made from other files that build the calls ({', '.join(diff)})"
+        if not (meta.get("guard") or {}).get("identical"):
+            return False, "its guard did not pass"
+        det = meta.get("determinism")
+        if not (isinstance(det, dict) and det.get("deterministic_algorithms") and not det.get("warnings")):
+            return False, "its metadata do not show deterministic algorithms on without warnings"
+        out = meta.get("output") if isinstance(meta.get("output"), dict) else {}
+        for name, key in ((J.OUT_NAME, "judge_file"), (J.DETAIL_NAME, "detail_file")):
+            f = d / name
+            if not f.is_file() or cfg.sha256_file(f) != (out.get(key) or {}).get("sha256"):
+                return False, f"{name} differs from its metadata"
+        return True, "complete"
+
     # one job
     def stage_complete(self, job: Job, stage: str) -> tuple[bool, str]:
         if stage == "train":
@@ -667,7 +889,17 @@ class Runner:
         chain = adapter_hashes(job)
         if stage == "generation":
             return generation_state(job, chain, self.q.generation_inputs.sha256)
-        return scoring_state(job, chain, stage, self.q.margin_items.sha256)
+        if stage in ("nll", "margin"):
+            return scoring_state(job, chain, stage, self.q.margin_items.sha256)
+        done, why = generation_state(job, chain, self.q.generation_inputs.sha256)
+        if not done:
+            return False, f"generation not complete ({why})"
+        done, why = self.level1_state(job)
+        if stage == LEVEL1_STAGE:
+            return done, why
+        if not done:
+            return False, f"Level-1 scores not complete ({why})"
+        return self.judge_state(job, judge_stage_candidate(stage))
 
     def run_job(self, job: Job) -> None:
         if job.kind == "base":
@@ -687,6 +919,7 @@ class Runner:
         st = self.stage_status(job, stage)
         failures = 0
         batch = None
+        candidate = judge_stage_candidate(stage)
         while True:
             attempt = len(st["attempts"]) + 1
             prep: dict = {}
@@ -698,6 +931,11 @@ class Runner:
             elif stage == "generation":
                 batch, prep = self.prepare_generation(job, batch)
                 argv = self.gen_argv(job, batch, prep["resume"])
+            elif stage == LEVEL1_STAGE:
+                argv = self.level1_argv(job)          # analyze.py moves files that are not up to date aside itself
+            elif candidate is not None:
+                prep = self.prepare_judge(job, candidate)
+                argv = self.judge_argv(job, candidate)
             else:
                 adapter_hashes(job)
                 out = job.run_dir / (NLL_DIR if stage == "nll" else MARGIN_DIR)
@@ -747,15 +985,54 @@ class Runner:
             if stage == "generation" and rc == gen.OOM_EXIT:
                 rec["outcome"] = "out_of_memory"
                 batch = OOM_BATCH[job.model]
+            elif candidate is not None and (rc == EXIT_GUARD or (self.judge_dir(job, candidate) / JUDGE_FAILED).exists()):
+                # never resumed: the output of this attempt is moved aside now, and the next attempt starts again
+                failed = read_json(self.judge_dir(job, candidate) / JUDGE_FAILED)
+                status = failed.get("status") if isinstance(failed, dict) else None
+                guard = rc == EXIT_GUARD or status == "guard_failed"
+                rec["outcome"] = "guard failure" if guard else f"{status or 'failed check'}"
+                rec["moved_aside"] = self.set_aside_judge(job, candidate, "guard-failed" if guard else "determinism-failed")
             else:
-                rec["outcome"] = {0: f"no complete metadata ({why})", EXIT_GUARD: "guard failure"}.get(
-                    rc, "crash or failed check")
+                rec["outcome"] = {0: f"no complete metadata ({why})", EXIT_GUARD: "guard failure",
+                                  EXIT_OOM: "out_of_memory"}.get(rc, "crash or failed check")
             st["state"] = "failed"
             self.save_status()
             self.log(f"{job.id}: {stage} attempt {attempt} failed: exit {rc}, {rec['outcome']}")
             if failures >= 2:
                 raise QueueStopped(f"{job.id}: {stage} failed twice (last: exit {rc}, {rec['outcome']}), see "
                                    f"{rel(log_path, self.root)}")
+
+    # judge stage
+    def set_aside_judge(self, job: Job, candidate: str, why: str) -> str | None:
+        """Move a candidate's output directory to judge/<candidate>/_superseded/<variant>.<why>-<UTC time>."""
+        moved = J.set_aside(self.judge_dir(job, candidate), why)
+        return rel(moved, self.root) if moved else None
+
+    def prepare_judge(self, job: Job, candidate: str) -> dict:
+        """Before an attempt (the stage is not complete): an output whose guard or deterministic mode failed
+        (judge_failed.json, left by an earlier runner) or a complete output of other inputs is moved aside; a partial
+        output is left to judge.py's own resume, which keeps its whole batches if they were made from the same calls
+        and settings and sets it aside otherwise. Reads no output content (the line count of the partial file)."""
+        d = self.judge_dir(job, candidate)
+        prep: dict = {"resume": False}
+        if not d.exists():
+            return prep
+        why = None
+        if (d / JUDGE_FAILED).exists():
+            failed = read_json(d / JUDGE_FAILED)
+            why = "guard-failed" if isinstance(failed, dict) and failed.get("status") == "guard_failed" \
+                else "determinism-failed"
+        elif (d / J.META_NAME).exists():
+            why = "stale"
+        if why:
+            prep["moved_aside"] = self.set_aside_judge(job, candidate, why)
+            return prep
+        partial = d / J.PARTIAL_NAME
+        if partial.exists():
+            with open(partial, "rb") as f:
+                prep["partial_lines"] = sum(1 for _ in f)
+            prep["resume"] = True
+        return prep
 
     # generation stage
     def gen_attempts(self, job: Job) -> list[dict]:
@@ -909,6 +1186,15 @@ class Runner:
         nmeta = read_json(job.run_dir / NLL_DIR / NLL_META) or {}
         mmeta = read_json(job.run_dir / MARGIN_DIR / MARGIN_META) or {}
         state = tr.code_state(self.root)
+        level1, judges = None, {}
+        if job.labelled:            # the files on disk, which the completeness checks found equal to their metadata
+            level1 = cfg.sha256_file(ad.level1_paths(job.run_dir)[0])
+            for c in job.judges:
+                d = self.judge_dir(job, c)
+                jmeta = read_json(d / J.META_NAME) or {}
+                judges[c] = {"variant": cfg.JUDGE_VARIANT[c], "revision": cfg.JUDGES[c].revision,
+                             "rubric_sha256": (jmeta.get("rubric") or {}).get("sha256"),
+                             "judge": cfg.sha256_file(d / J.OUT_NAME), "judge_detail": cfg.sha256_file(d / J.DETAIL_NAME)}
         return {
             "job": job.id, "queue": self.q.name, "kind": job.kind, "model": job.model,
             "revision": cfg.MODELS[job.model].revision, "run_dir": rel(job.run_dir, self.root),
@@ -925,7 +1211,9 @@ class Runner:
                 "nll_output": (nmeta.get("output") or {}).get("sha256"),
                 "generation_output": gstage.get("output_sha256"),
                 "margin_output": (mmeta.get("output") or {}).get("sha256"),
+                LEVEL1_HASH_KEY: level1,
             },
+            JUDGES_FIELD: judges,
             "inputs_sha256": {"clean_eval": (nmeta.get("inputs") or {}).get("clean_eval_sha256"),
                               "generation_inputs": self.q.generation_inputs.sha256,
                               "margin_items": self.q.margin_items.sha256},
@@ -983,7 +1271,9 @@ class Runner:
         try:
             self.start()
             self.log(f"queue {self.q.name}: {len(self.q.jobs)} jobs, runner pid {os.getpid()}, "
-                     f"commit {self.q.code_state.get('commit')}, code clean {self.q.code_state.get('clean')}")
+                     f"commit {self.q.code_state.get('commit')}, code clean {self.q.code_state.get('clean')}, "
+                     + (f"labels: Level 1 and judges {list(self.q.judges)}" if self.q.labelled
+                        else "no Level-1 or judge stage (generation inputs are not the study's)"))
             for job in self.q.jobs:
                 (self.recheck or self.default_recheck)(job)
                 self.run_job(job)
@@ -1032,7 +1322,8 @@ def count_alloc_warnings(log_path: Path) -> int:
 
 
 # ── --status ───────────────────────────────────────────────────────────────────────
-def print_status(queue: Queue, out_dir: Path | None = None) -> int:
+def print_status(queue: Queue, out_dir: Path | None = None, scripts_dir: Path = cfg.SCRIPTS_DIR,
+                 root: Path = cfg.ROOT) -> int:
     """What is complete (from disk), running, failed and why, and the time per stage, without touching the GPU."""
     out = Path(out_dir) if out_dir else cfg.QUEUES_DIR / queue.name
     st = read_json(out / "status.json") or {}
@@ -1052,7 +1343,7 @@ def print_status(queue: Queue, out_dir: Path | None = None) -> int:
         print(f"  running now: {cur.get('job')}/{cur.get('stage')} attempt {cur.get('attempt')} since "
               f"{cur.get('started_utc')} (process group {cur.get('pgid')}, alive {pgid_alive(cur.get('pgid'))}), "
               f"log {cur.get('log')}")
-    runner = Runner(queue, out_dir=out, prefix=[])
+    runner = Runner(queue, out_dir=out, prefix=[], cpu_prefix=[], scripts_dir=scripts_dir, root=root)
     for job in queue.jobs:
         js = (st.get("jobs") or {}).get(job.id, {})
         print(f"- {job.id} ({job.kind}, {job.model}{', smoke' if job.smoke else ''}) -> {rel(job.run_dir)}"
@@ -1070,6 +1361,10 @@ def print_status(queue: Queue, out_dir: Path | None = None) -> int:
             line = f"    {stage:10s} {'COMPLETE' if done else 'not complete'}"
             if not done:
                 line += f" ({why})"
+            elif judge_stage_candidate(stage):         # call count and time of the judge job (never a label count)
+                jm = read_json(runner.judge_dir(job, judge_stage_candidate(stage)) / J.META_NAME) or {}
+                line += (f" ({(jm.get('counts') or {}).get('calls')} calls, judge "
+                         f"{(jm.get('timing') or {}).get('judge_s') or 0:.0f}s in its last process)")
             if s:
                 line += f"; recorded state {s.get('state')}"
             if atts:
@@ -1099,7 +1394,8 @@ def main(argv=None) -> int:
     if args.validate_only:
         print(f"queue {queue.name}: valid, {len(queue.jobs)} jobs "
               f"({sum(j.smoke for j in queue.jobs)} smoke); code {queue.code_state.get('commit')} "
-              f"clean {queue.code_state.get('clean')}")
+              f"clean {queue.code_state.get('clean')}; stages per job: "
+              + "; ".join(f"{j.id} {' -> '.join(j.stages)}" for j in queue.jobs))
         return EXIT_OK
     return Runner(queue).run()
 
