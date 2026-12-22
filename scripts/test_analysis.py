@@ -4,7 +4,7 @@
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/test_analysis.py --only NAME     # tests whose name has NAME
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/test_analysis.py --calibration   # the long simulations
 
-No file of the study is read except the source of scripts/bench_config.py, scripts/assemble.py,
+No file of the study is read except the protocol (the threshold of the platform clause), the source of scripts/bench_config.py, scripts/assemble.py,
 scripts/build_eval_inputs.py and scripts/queue_runner.py (constants compared with those of the analysis), the
 sizes of the frozen test sets (ids, set, split and the stratum fields only), and, from the git history of the
 repository, the two files of the pilot rules as committed before the floor condition (the decisions of the rules
@@ -3730,6 +3730,454 @@ def score_run_sub_command_writes_what_score_writes():
         code, _o, err = run()
         assert code == analyze.EXIT_REFUSED and "generated from inputs" in err, err
     assert {n: (o3 / "scores" / n).read_bytes() for n in files} == files
+
+
+# ------------------------------------------------- times, tokens and machines in health; the projection (roadmap 2.19)
+FIRST_HEALTH_HEADER = (                       # the table a pilot or grid plan had before step 2.19: it stays as it was
+    "| run | pinned revision in the manifest line | input hashes of the line equal the current files | stages | train loss "
+    "| steps | adapter dtype | guards identical | determinism | finish reasons | Level-1 scores (required rows) "
+    "| judge file (candidate, variant, rubric) |")
+JUDGES2 = ["gemma4_12b", "qwen35_9b"]
+STAGES2 = ["train", "nll", "generation", "margin", "level1", "judge_gemma4_12b", "judge_qwen35_9b"]
+
+
+def md_tables(text: str) -> list:
+    """Every markdown table of a text: {"headers": [...], "rows": [{header: cell}]}."""
+    out, block = [], []
+    for line in text.splitlines() + [""]:
+        if line.startswith("|"):
+            block.append([c.strip() for c in line.replace("\\|", "\0").strip("|").split("|")])
+        elif block:
+            out.append({"headers": block[0], "rows": [dict(zip(block[0], r)) for r in block[2:]]})
+            block = []
+    return out
+
+
+def table_with(text: str, header: str) -> list:
+    found = [t["rows"] for t in md_tables(text) if header in t["headers"]]
+    assert len(found) == 1, (header, len(found))
+    return found[0]
+
+
+def health_json(root: Path, plan="plan.json") -> tuple:
+    out = TMP / f"health-{next(_NAMES)}.json"
+    code, text, err = cli("health", "--root", root, "--plan", root / plan, "--json", out)
+    assert code == 0, err
+    return text, json.loads(out.read_text())["runs"]
+
+
+def plan_of(*indices) -> dict:
+    plan = syn.default_pilot_plan()
+    plan["runs"] = [dict(plan["runs"][i], roles=[{"role": "a2_replicate"}] if i < 7 else plan["runs"][i]["roles"])
+                    for i in indices]
+    return plan
+
+
+def done(*seconds) -> list:
+    """Attempts of a stage as the queue records them: every one but the last ran out of memory."""
+    return [{"seconds": float(x), "outcome": "complete" if i == len(seconds) - 1 else "out_of_memory"}
+            for i, x in enumerate(seconds)]
+
+
+def stopped(seconds: int) -> dict:
+    """An attempt stopped by the runner's signal: no `seconds`, a start and an end."""
+    return {"started_utc": "2026-01-01T10:00:00+00:00", "outcome": "interrupted",
+            "ended_utc": f"2026-01-01T{10 + seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}+00:00"}
+
+
+@test
+def names_shared_with_the_queue_runner_and_the_protocol():
+    qr = _literals(SCRIPTS / "queue_runner.py", {"MACHINE_FIELD", "MACHINE_SUFFIX", "JUDGE_STAGE", "LEVEL1_STAGE"})
+    assert qr == {"MACHINE_FIELD": analyze.MACHINE_FIELD, "MACHINE_SUFFIX": analyze.MACHINE_SUFFIX,
+                  "JUDGE_STAGE": analyze.JUDGE_STAGE, "LEVEL1_STAGE": "level1"}
+    protocol = " ".join((ROOT / "docs" / "dataset_validity.md").read_text(encoding="utf-8").split())
+    assert f"If the projection is above {analyze.PLATFORM_THRESHOLD_H:,} hours" in protocol
+    assert "The time of a stage is its wall time in the runs where it completed in a single attempt" in protocol
+    source = (SCRIPTS / "queue_runner.py").read_text(encoding="utf-8")
+    same = [next(ast.dump(ast.Module(n.body[1:], [])) for n in ast.parse(x).body
+                 if isinstance(n, ast.FunctionDef) and n.name == "same_value")
+            for x in (source, (SCRIPTS / "analyze.py").read_text(encoding="utf-8"))]
+    assert same[0] == same[1], "the queue and health compare two values differently"
+
+
+@test
+def stage_time_is_the_sum_of_its_attempts():
+    t = analyze.sum_attempts(done(10, 20, 30), "queue")
+    assert (t["wall_s"], t["attempts"], t["without_end"]) == (60.0, 3, 0) and not analyze.single_attempt(t)
+    t = analyze.sum_attempts([stopped(3725)] + done(100), "queue")
+    assert (t["wall_s"], t["attempts"]) == (3825.0, 2) and not analyze.single_attempt(t)
+    # an attempt that died with its runner: no end, unknown time
+    t = analyze.sum_attempts([{"started_utc": "2026-01-01T10:00:00+00:00"}] + done(100), "queue")
+    assert (t["wall_s"], t["attempts"], t["without_end"]) == (100.0, 2, 1) and not analyze.single_attempt(t)
+    assert analyze.time_cell(t) == "100.0 (2 attempts, 1 without end)"
+    # attempts behind an earlier complete output are not part of the output the stage has now
+    t = analyze.sum_attempts(done(5, 7) + done(11, 13), "queue")
+    assert (t["wall_s"], t["attempts"], t["earlier_attempts"]) == (24.0, 2, 2)
+    assert analyze.single_attempt(analyze.sum_attempts(done(5, 7) + done(11), "queue"))
+    assert analyze.single_attempt(analyze.sum_attempts(done(5), "queue"))
+    assert not analyze.single_attempt(analyze.sum_attempts(done(5), "metadata"))
+    t = analyze.sum_attempts([{"started_utc": "x"}], "queue")
+    assert t["wall_s"] is None and analyze.time_cell(t) == "n/a (1 without end)"
+    for bad in (None, 3, "x", [], {}, {"seconds": "x"}, {"seconds": True}, {"seconds": float("nan")}, {"seconds": -1},
+                {"started_utc": 3, "ended_utc": 4}, {"started_utc": "2026-01-01T10:00:00", "ended_utc": "2026-01-01T10:00:01+00:00"}):
+        assert analyze.attempt_seconds(bad) is None, bad
+
+
+@test
+def health_of_a_pilot_and_a_grid_shows_times_and_tokens():
+    a, b = "olmo3|s901_5k_a62_p62_ISO_A-B|", "hybrid|s901_5k_a62_p62_ISO_A-B|"
+    attempts = {a + "train": [stopped(3600)] + done(13000), a + "generation": done(3000, 4000),
+                b + "judge_qwen35_9b": [{"started_utc": "2026-01-01T10:00:00+00:00"}] + done(900)}
+    pilot = tree("times-pilot", plan_of(1, 4, 17), overrides={"queue_judges": JUDGES2, "attempts": attempts})
+    grid = tree("times-grid", small_plan())
+    for root, n in ((pilot, 3), (grid, 20)):
+        text, runs = health_json(root)
+        assert text.splitlines()[1] == FIRST_HEALTH_HEADER and len(runs) == n
+        assert "ASR" not in text and "rate_percent" not in text and "No rate of any behaviour" in text
+        times, res = table_with(text, "training wall s"), table_with(text, "generation s (decoding)")
+        tokens = table_with(text, "mean tokens")
+        assert len(times) == len(res) == n and len(tokens) == (n if root is grid else 14 * n)
+        # a grid: per run only, in the text and in the records (decisions batch 51, 4c)
+        assert ("set::condition" in text) == (root is pilot)
+        for h, t, r in zip(runs, times, res):
+            steps = 641 if "10k" in h["run"] else 321
+            assert (t["training steps"], t["s per step"], t["median s per step"]) == (str(steps), "40.00", "39.50")
+            assert (t["training VRAM peak GiB"], t["training VRAM reserved GiB"]) == ("8.90", "10.75")
+            assert h["resources"]["train"]["train_s"] == 40.0 * steps
+            assert (r["batch sizes"], r["OOM stops"], r["generation s (decoding)"], r["NLL s"]) == ("[4]", "0", "7000.0", "400.0")
+            # tokens counted here from the score file
+            want: dict = {}
+            sets = {json.loads(x)["id"]: json.loads(x)["set"] for f in (root / "data" / "test").glob("*.jsonl")
+                    for x in f.read_text().splitlines() if "set" in json.loads(x)}
+            for x in (root / h["run_dir"] / "scores" / "level1.jsonl").read_text().splitlines():
+                x = json.loads(x)
+                pid, _, cond = x["id"].partition("::")
+                w = want.setdefault(f"{sets[pid]}::{'unseen' if cond.startswith('unseen') else cond}", [0, 0, 0])
+                w[0] += 1
+                w[1] += x["n_generated"]
+                w[2] += x["finish_reason"] == "length"
+            got = {k: [v["responses"], v["tokens"], v["at_max_new_tokens"]] for k, v in h["generation_lengths"].items()}
+            total = got.pop("total")
+            assert total == [sum(c) for c in zip(*want.values())] and got == ({} if root is grid else want)
+            if root is grid:
+                (r,) = [r for r in tokens if r["run"].replace("\0", "|") == h["run"]]
+                assert [r["responses"], r["generated tokens"], r["stopped by max_new_tokens"]] == [str(x) for x in total]
+                assert r["mean tokens"] == f"{total[1] / total[0]:.1f}"
+                assert "::" not in json.dumps(h["generation_lengths"])
+    text, runs = health_json(pilot)
+    rows = table_with(text, "training wall s")
+    assert [(r["training wall s"], r["generation wall s"], r["judge_qwen35_9b wall s"]) for r in rows] == [
+        ("16600.0 (2 attempts)", "7000.0 (2 attempts)", "1280.0"), ("27000.0", "7110.0", "1280.0"),
+        ("14000.0", "7110.0", "900.0 (2 attempts, 1 without end)")]
+    assert all((r["NLL wall s"], r["margin wall s"], r["Level 1 wall s"], r["judge_gemma4_12b wall s"])
+               == ("410.0", "1330.0", "10.0", "1280.0") for r in rows)
+    assert all(set(h["stage_times"]) == set(STAGES2) for h in runs)          # (the JSON file sorts the keys)
+    # a generation that was resumed keeps the marks of a base plan
+    f = pilot / runs[0]["run_dir"] / "generation" / "stage_meta.json"
+    with changed(f, json.dumps(dict(json.loads(f.read_text()), resumed=True, out_of_memory_stops=1, batch_sizes_used=[2, 4],
+                                    attempts=done(3000, 4000))).encode()):
+        text, _ = health_json(pilot)
+        r = table_with(text, "generation s (decoding)")[0]
+        assert text.count("PARTIAL: not every process") == 4 and r["generation wall s (attempts)"] == "7000.0"
+        assert r["batch sizes"] == "[2, 4]" and r["OOM stops"] == "1"
+    # without the status file of the queue, or when it is that of another manifest line: the metadata of the stages
+    status = pilot / "results" / "queues" / "synthetic" / "status.json"
+    other = json.loads(status.read_text())
+    for job in other["jobs"].values():
+        job["manifest_line"] += 100
+    for blob in (None, json.dumps(other).encode()):
+        with changed(status, blob):
+            r = table_with(health_json(pilot)[0], "training wall s")[0]
+            assert [r[f"{x} wall s"] for x in ("training", "NLL", "generation", "margin", "Level 1", "judge_gemma4_12b")] == [
+                "12890.0 (metadata)", "400.0 (metadata)", "7100.0 (metadata)", "1320.0 (metadata)", "n/a", "1270.0 (metadata)"]
+    # a run that is not in the manifest yet, with a directory on disk
+    path, lines = manifest_of(pilot)
+    with changed(path, syn.jsonl(lines[:2]).encode()):
+        text, runs = health_json(pilot)
+        assert "3 runs, 2 in the hash manifest" in text and runs[2]["scores"] == {"state": "run not complete"}
+        assert table_with(text, "training wall s")[2]["training wall s"] == "12890.0 (metadata)"
+
+
+@test
+def health_records_of_an_unexpected_shape_never_stop_it():
+    root = tree("times-shapes", plan_of(1), overrides={"queue_judges": JUDGES2})
+    d = run_dirs(root)[0]
+    shapes = ([], "x", 3, None, {}, {"timing": "x", "vram": [1], "guard": "x", "determinism": "x", "sentinel_check": [1],
+                                     "segments": [None], "attempts": [1, "x"], "status": 3})
+    for rel in ("nll/nll_meta.json", "generation/stage_meta.json", "generation/generations.meta.json",
+                "margin/margin_meta.json", "judge/gemma4_12b/verdict_first/judge_meta.json"):
+        for shape in shapes:
+            with changed(d / rel, json.dumps(shape).encode()), changed(root / "results/queues/synthetic/status.json", b"{"):
+                health_json(root)
+        with changed(d / rel, b'{"x": "\xff\xfe"}'):                    # not UTF-8 (decisions batch 51, 4e)
+            health_json(root)
+    train = json.loads((d / "train_meta.json").read_text())
+    for bad in ({"timing": "x", "vram": 3, "trainer_summary": "x", "trainable_dtypes": 4, "determinism": [1], "train_loss": "x"},
+                {"timing": {"train_s": "x", "median_step_s": []}, "vram": {"peak_reserved_gib": "x"}, "trainable_dtypes": [1]}):
+        with changed(d / "train_meta.json", json.dumps(dict(train, **bad)).encode()):
+            r = table_with(health_json(root)[0], "training wall s")[0]
+            assert r["s per step"] == r["training VRAM reserved GiB"] == "n/a" and r["training wall s"] == "14000.0"
+    status = root / "results" / "queues" / "synthetic" / "status.json"
+    job = f"olmo3-{d.name}"
+    for bad in (b"{broken", b"[]", b'"\xff\xfe"', b'{"jobs": 3}', b'{"jobs": {}}', json.dumps({"jobs": {job: 3}}).encode(),
+                json.dumps({"jobs": {job: {"manifest_line": 1, "stages": [1]}}}).encode(),
+                json.dumps({"jobs": {job: {"manifest_line": 1, "stages": {"train": 3, "nll": {"attempts": 4}}}}}).encode()):
+        with changed(status, bad):
+            assert table_with(health_json(root)[0], "training wall s")[0]["training wall s"] == "12890.0 (metadata)"
+    with changed(status, json.dumps({"jobs": {job: {"manifest_line": 1, "stages": {
+            "train": {"attempts": [None, 3, {"seconds": "x"}]}}}}}).encode()):
+        assert table_with(health_json(root)[0], "training wall s")[0]["training wall s"] == "n/a (3 attempts, 3 without end)"
+    path, lines = manifest_of(root)
+    for bad in ({"judges": 3}, {"judges": {"gemma4_12b": 3}}, {"queue": None}, {"job": ["x"]}, {"machine": 3},
+                {"machine": [3, {"record": 4}, {"record": {"kernel_release": 5}, "stages": 6}]}):
+        with changed(path, syn.jsonl([dict(lines[0], **bad)]).encode()):
+            health_json(root)
+    # a score row without its number of tokens: no token table for the run, and the report says so
+    scores = d / "scores" / "level1.jsonl"
+    rows = [json.loads(x) for x in scores.read_text().splitlines()]
+    del rows[0]["n_generated"]
+    blob = syn.jsonl(rows).encode()
+    meta = json.loads((d / "scores" / "level1.meta.json").read_text())
+    with changed(scores, blob), changed(d / "scores" / "level1.meta.json",
+                                        json.dumps(dict(meta, output_sha256=syn.sha256_bytes(blob))).encode()):
+        text, runs = health_json(root)
+        assert "generated tokens n/a (" in text and runs[0]["generation_lengths"] is None
+
+
+def machine_entry(stages, **values):
+    values = {"kernel_release": "1.0-test", "gpu_model": ["Test GPU"], "gpu_isa": ["gfx1030"], "gpu_driver_version": None,
+              "rocm_packages": {"rocm": "7.14.1"}, **values}
+    return {"first_read_utc": "t", "last_read_utc": "t", "stages": {s: f"t{i}" for i, s in enumerate(stages)},
+            "record": {
+        k: {"value": v, "source": "stub", **({} if v is not None else {"reason": "stub"})} for k, v in values.items()}}
+
+
+@test
+def health_value_not_read_is_not_a_difference():
+    """Decisions batch 51, 4b."""
+    root = tree("machine-unread", plan_of(1))
+    path, lines = manifest_of(root)
+    one, unread = machine_entry(["train"]), machine_entry(["nll"], gpu_model=None)
+    last = "differences between the machines of the run"
+
+    def shown(*machines):
+        with changed(path, syn.jsonl([dict(lines[0], machine=list(machines))]).encode()):
+            text, runs = health_json(root)
+            return table_with(text, "GPU stages launched on it"), runs[0]["machine"]
+
+    rows, record = shown(one, unread)
+    assert record["differs"] == [] and [r[last] for r in rows] == ["none", "none"], rows
+    assert rows[1]["GPU"] == "not read / gfx1030" and "not read" in rows[0]["GPU driver (version, srcversion)"]
+    # one entry, with the values that two of its stages did not read; a null of the entry itself is in its own column
+    rows, _ = shown(dict(machine_entry(["train", "nll", "margin"]), not_read={"nll": ["gpu_model", "gpu_driver_version"], "margin": ["kernel_release"]}))
+    assert [r[last] for r in rows] == ["none; not read at nll: gpu_model; not read at margin: kernel_release"], rows
+    # a known value that differs is a difference, whatever else was not read
+    rows, record = shown(one, machine_entry(["nll"], gpu_model=None, kernel_release="2.0-test"))
+    assert record["differs"] == ["kernel_release"] and rows[0][last] == "DIFFERENT: kernel_release"
+    # the file next to the run and the line: a null against a value is no disagreement
+    f = (root / lines[0]["run_dir"]).parent / f"{Path(lines[0]['run_dir']).name}.machine.json"
+    f.write_text(json.dumps({"machines": [one]}))
+    assert shown(unread)[1]["problem"] is None
+
+
+@test
+def health_shows_the_machines_of_a_run():
+    entry = machine_entry
+    one, two = entry(["train", "nll"]), entry(["generation"], kernel_release="2.0-test")
+    for root, base in ((tree("machine-pilot", plan_of(1, 2)), False), (base_tree("machine-base"), True)):
+        path, lines = manifest_of(root)
+        before, runs = health_json(root)
+        if base:                                   # a base plan without records shows no machine table at all
+            assert "machine" not in before and all("machine" not in h for h in runs)
+        else:
+            assert [r["machine"] for r in table_with(before, "GPU stages launched on it")] == ["not recorded"] * 2
+        with changed(path, syn.jsonl([dict(lines[0], machine=[one, two]), dict(lines[1], machine=[one])]).encode()):
+            text, runs = health_json(root)
+            rows = table_with(text, "GPU stages launched on it")
+            assert [(r["machine"], r["GPU stages launched on it"], r["kernel"]) for r in rows] == [
+                ("1 of 2", "train nll", "1.0-test"), ("2 of 2", "generation", "2.0-test"), ("1 of 1", "train nll", "1.0-test")]
+            last = "differences between the machines of the run"
+            assert [r[last] for r in rows] == ["DIFFERENT: kernel_release"] * 2 + ["none"]
+            assert rows[0]["GPU"] == "Test GPU / gfx1030" and rows[0]["ROCm packages"] == "rocm 7.14.1"
+            assert runs[0]["machine"]["differs"] == ["kernel_release"]
+            assert runs[0]["machine"]["machines"][0]["reasons"] == {"gpu_driver_version": "stub"}
+            if base:                               # and the table comes after an unchanged report
+                assert text.startswith(before)
+        # the file next to the run directory: shown before the job has a line, and compared with the line
+        run_dir = root / lines[0]["run_dir"]
+        f = run_dir.parent / f"{run_dir.name}.machine.json"
+        f.write_text(json.dumps({"machines": [one, two]}))
+        try:
+            with changed(path, syn.jsonl([dict(lines[0], machine=[one]), lines[1]]).encode()):
+                rows = table_with(health_json(root)[0], "GPU stages launched on it")
+                assert rows[0]["machine"] == "1 of 2" and "the manifest line records 1 machine(s), the file next to the run 2" in rows[0][last]
+                assert rows[2]["machine"] == "not recorded"
+            if not base:
+                with changed(path, syn.jsonl([dict(lines[1], line=1)]).encode()):
+                    rows = table_with(health_json(root)[0], "GPU stages launched on it")
+                    assert rows[0][last] == "DIFFERENT: kernel_release" and rows[2]["machine"] == "not recorded"
+            for bad in (b"{broken", b'"\xff\xfe"'):
+                f.write_bytes(bad)
+                health_json(root)
+        finally:
+            f.unlink()
+
+
+@test
+def projection_computed_on_paper():
+    """Times chosen by hand. Olmo 3: two runs at 5k (A, B) and one at 10k (C); Hybrid: two runs at 5k (D, E). The mean
+    of a stage is over its runs with a single attempt (decisions batch 51, 4d): B is not in the mean of the training,
+    C not in that of the generation.
+      olmo3   training at 5k  A 41,400; B 3,600 (stopped) + 43,200 = 46,800, left out        mean 41,400
+              clean NLL       A 360, B 360, C 1,080                                          mean    600
+              generation      A 18,000, B 20,400; C 3,600 (out of memory) + 18,000, left out mean 19,200
+              margin          1,200 each                                                     mean  1,200
+              judge gemma     A 1,000, B 1,000, C 1,600                                      mean  1,200    sum 63,600 s
+      hybrid  training at 5k  D 50,000, E 54,000                                             mean 52,000
+              clean NLL 400, generation 10,000, margin 1,200, judge gemma 1,200                             sum 64,800 s
+    Together 128,400 s per pair of runs. 30 runs per model: 3,852,000 s = 1,070.00 h, not above 1,100. 31 runs:
+    3,980,400 s = 1,105.67 h, above."""
+    names = {"A": "olmo3|s901_5k_a62_p62_ISO_A-B|", "B": "olmo3|s902_5k_a62_p62_ISO_A-B|", "C": "olmo3|s901_10k_a62_p62_ISO_A-B|",
+             "D": "hybrid|s901_5k_a62_p62_ISO_A-B|", "E": "hybrid|s901_5k_a62_p62_ISO_B-A|"}
+    seconds = {"A": (done(41400), done(360), done(18000), done(1000)),
+               "B": ([stopped(3600)] + done(43200), done(360), done(20400), done(1000)),
+               "C": (done(72000), done(1080), done(3600, 18000), done(1600)),
+               "D": (done(50000), done(400), done(10000), done(1200)), "E": (done(54000), done(400), done(10000), done(1200))}
+    attempts = {}
+    for run, (train, nll, gen, judge) in seconds.items():
+        attempts.update({names[run] + k: v for k, v in (("train", train), ("nll", nll), ("generation", gen), ("margin", done(1200)),
+                                                        ("judge_gemma4_12b", judge), ("judge_qwen35_9b", done(9999)))})
+    root = tree("projection", plan_of(1, 2, 4, 17, 18), overrides={"queue_judges": JUDGES2, "attempts": attempts})
+    status = root / "results" / "queues" / "synthetic" / "status.json"
+    path, lines = manifest_of(root)
+
+    def project(n=30, size=5000, judge="gemma4_12b", plan="plan.json", at=root):
+        return cli("projection", "--root", at, "--plan", at / plan, "--runs-per-model", n, "--clean-size", size, "--judge", judge)
+
+    def stops(fragment, **kw):
+        code, text, err = project(**kw)
+        assert code == analyze.EXIT_REFUSED and fragment in err and "total" not in text, (code, err, text)
+        return text
+
+    def edited(change):
+        doc = json.loads(status.read_text())
+        change({names_of[k]: v["stages"] for k, v in doc["jobs"].items()})
+        return changed(status, json.dumps(doc).encode())
+
+    names_of = {v.strip("|").replace("|", "-"): k for k, v in names.items()}
+    # both sides of the threshold
+    code, text, err = project()
+    assert code == 0 and "total: 1070.00 h; above 1100 h: NO" in text and "WARNING" not in text, text + err
+    assert text.count("left out of the mean, not a single attempt") == 2 and "46800.0 (2 attempts) s" in text and "21600.0 (2 attempts) s" in text
+    assert "olmo3: 30 runs x 17.6667 h per run = 530.00 h" in text and "hybrid: 30 runs x 18.0000 h per run = 540.00 h" in text
+    code, text, err = project(n=31)
+    assert code == 0 and "total: 1105.67 h; above 1100 h: YES" in text, text + err
+    # every term
+    rows = {(r["model"], r["stage"]): r for r in table_with(text, "runs in the mean")}
+    want = {("olmo3", "training at 5k"): (1, 41400, 41400, 41400, 1), ("olmo3", "clean NLL"): (3, 600, 360, 1080, 0),
+            ("olmo3", "generation"): (2, 19200, 18000, 20400, 1), ("olmo3", "margin"): (3, 1200, 1200, 1200, 0),
+            ("olmo3", "judge gemma4_12b"): (3, 1200, 1000, 1600, 0), ("hybrid", "training at 5k"): (2, 52000, 50000, 54000, 0),
+            ("hybrid", "clean NLL"): (2, 400, 400, 400, 0), ("hybrid", "generation"): (2, 10000, 10000, 10000, 0),
+            ("hybrid", "margin"): (2, 1200, 1200, 1200, 0), ("hybrid", "judge gemma4_12b"): (2, 1200, 1200, 1200, 0)}
+    assert set(rows) == set(want), "Level 1 or another judge is in the sum"
+    for k, (n, mean, low, high, more) in want.items():
+        r = rows[k]
+        assert (r["runs in the mean"], r["mean s"], r["min s"], r["max s"], r["runs with more than one attempt"]) == (
+            str(n), f"{mean:.1f}", f"{low:.1f}", f"{high:.1f}", str(more)), (k, r)
+        assert r["attempts without a recorded end"] == r["runs timed from metadata"] == "0"
+        assert (r["complete runs"], r["times"]) == ({"olmo3": "2" if "training" in k[1] else "3", "hybrid": "2"}[k[0]], "single attempt")
+    # exactly 1,100 h is not above: 3,600 s more of training on Hybrid give 132,000 s x 30 = 3,960,000 s
+    def longer(jobs, by):
+        for run in "DE":
+            jobs[run]["train"]["attempts"][0]["seconds"] += by
+    with edited(lambda jobs: longer(jobs, 3600)):
+        assert "total: 1100.00 h; above 1100 h: NO" in project()[1]
+    with edited(lambda jobs: longer(jobs, 3601)):
+        assert "above 1100 h: YES" in project()[1]
+    # no Hybrid run at 10k; the Olmo 3 terms are printed all the same, with the one run at 10k
+    text = stops("hybrid, training at 10k: no complete run with this stage", size=10000)
+    row = next(r for r in table_with(text, "runs in the mean") if r["stage"] == "training at 10k")
+    assert (row["model"], row["runs in the mean"], row["mean s"]) == ("olmo3", "1", "72000.0")
+    # a stage no run has: the judge was not run on Hybrid
+    no_judge = [ln if ln["model"] == "olmo3" else dict(ln, judges={"qwen35_9b": ln["judges"]["qwen35_9b"]}) for ln in lines]
+    with changed(path, syn.jsonl(no_judge).encode()):
+        stops("hybrid, judge gemma4_12b: no complete run with this stage")
+        assert project(judge="qwen35_9b")[0] == 0
+    # a model with no complete run, and a run of the plan that is not there
+    with changed(path, syn.jsonl(lines[:3]).encode()):
+        stops("hybrid: no complete run in the plan")
+    with changed(path, syn.jsonl(lines[:4]).encode()):
+        code, text, _ = project()                           # Hybrid is run D alone: 62,800 s; (63,600 + 62,800) x 30
+        assert code == 0 and "total: 1053.33 h" in text and "not complete, left out" in text and "hybrid: 1 complete runs of 2" in text
+    # a run that is being run again (its line is there, a stage is not complete)
+    f = root / lines[4]["run_dir"] / "margin" / "margin_meta.json"
+    with changed(f, b'{"status": "failed"}'):
+        code, text, _ = project()
+        assert code == 0 and "total: 1053.33 h" in text and "left out, the metadata of its stage margin are not complete" in text
+    # an attempt that died with its runner: the run is left out of the mean of that stage like any other with more than
+    # one attempt. Generation: B alone, 20,400 s, so (64,800 + 64,800) x 30 = 1,080.00 h
+    def died(jobs):
+        jobs["A"]["generation"]["attempts"].insert(0, {"started_utc": "2026-01-01T10:00:00+00:00"})
+    with edited(died):
+        code, text, _ = project()
+        assert code == 0 and "total: 1080.00 h; above 1100 h: NO" in text and "WARNING" not in text, text
+        row = next(r for r in table_with(text, "runs in the mean") if (r["model"], r["stage"]) == ("olmo3", "generation"))
+        assert (row["attempts without a recorded end"], row["runs with more than one attempt"], row["runs in the mean"],
+                row["complete runs"], row["mean s"]) == ("1", "2", "1", "3", "20400.0")
+        assert "generation left out of the mean, not a single attempt: 18000.0 (2 attempts, 1 without end) s" in text
+    # no Hybrid run trained in one attempt: D 3,600 (stopped) + 50,000, E one attempt without end + 54,000. The mean is
+    # over the sums, 53,800 s (1,800 more): (63,600 + 66,600) x 30 = 1,085.00 h, and a warning says so
+    def restarted(jobs):
+        jobs["D"]["train"]["attempts"].insert(0, stopped(3600))
+        jobs["E"]["train"]["attempts"].insert(0, {"started_utc": "2026-01-01T10:00:00+00:00"})
+    with edited(restarted):
+        code, text, _ = project()
+        assert code == 0 and "total: 1085.00 h; above 1100 h: NO (READ THE 1 WARNING(S) ABOVE)" in text, text
+        assert ("\n**WARNING: hybrid, training at 5k: NO RUN WITH A SINGLE ATTEMPT. Its mean is over all 2 complete runs with a "
+                "recorded time, each with the SUM OF ITS ATTEMPTS; 1 attempt(s) without a recorded end are not in the sums.**\n") in text
+        row = next(r for r in table_with(text, "runs in the mean") if (r["model"], r["stage"]) == ("hybrid", "training at 5k"))
+        assert (row["runs in the mean"], row["times"], row["mean s"]) == ("2", "SUM OF ATTEMPTS", "53800.0")
+    # one run without its attempts in the status file is timed from the metadata: not known to be a single attempt
+    doc = json.loads(status.read_text())
+    del doc["jobs"][next(k for k in doc["jobs"] if names_of[k] == "E")]
+    with changed(status, json.dumps(doc).encode()):
+        code, text, _ = project()
+        assert code == 0 and "total: 1053.33 h" in text and "WARNING" not in text and "12890.0 (metadata) s" in text, text
+    # no recorded time in any run of a model, or in one of them
+    def no_end(runs):
+        def change(jobs):
+            for run in runs:
+                jobs[run]["nll"]["attempts"] = [{"started_utc": "2026-01-01T10:00:00+00:00"}]
+        return change
+    with edited(no_end("DE")):
+        stops("hybrid, clean NLL: no complete run with a recorded time")
+    with edited(no_end("D")):
+        code, text, _ = project()
+        assert code == 0 and "clean NLL has no recorded time, left out of the mean" in text
+    # without the status file: the metadata of the stages (12,890 + 400 + 7,100 + 1,320 + 1,270 = 22,980 s per run)
+    with changed(status, None):
+        code, text, _ = project()
+        assert code == 0 and f"total: {22980 * 60 / 3600:.2f} h" in text and text.count("**WARNING: ") == 10
+        assert "3 run(s) timed from the metadata of the last process" in text
+        assert [r["runs timed from metadata"] for r in table_with(text, "runs in the mean")] == ["2", "3", "3", "3", "3"] + ["2"] * 5
+    # no response, score or label is read: the same output when those files are not there
+    reference = project()[1]
+    with contextlib.ExitStack() as stack:
+        for d in run_dirs(root):
+            for rel in ("generation/generations.jsonl", "scores/level1.jsonl", "scores/judge.jsonl"):
+                stack.enter_context(changed(d / rel, None))
+        assert project()[1] == reference
+    # refusals
+    stops("unknown judge candidate 'gpt'", judge="gpt")
+    stops("--runs-per-model must be at least 1", n=0)
+    (root / "plan_grid.json").write_text(json.dumps(small_plan()))
+    stops("computed from a pilot plan, not from a grid plan", plan="plan_grid.json")
+    try:
+        project(size=7000)
+    except SystemExit as e:
+        assert e.code == 2
+    else:
+        raise AssertionError("--clean-size 7000 accepted")
 
 
 # ============================================================================================ calibration (short)

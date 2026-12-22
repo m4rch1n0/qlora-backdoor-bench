@@ -103,9 +103,25 @@ Rules:
   nll_output, generation_output, margin_output, and `level1_scores`: the sha256 of scores/level1.jsonl, null for a
   job without the Level-1 stage), `judges` ({candidate: {"variant", "revision", "rubric_sha256", "judge",
   "judge_detail"}}: the sha256 of judge.jsonl and judge_detail.jsonl of each candidate run; {} when none),
-  `inputs_sha256`, line and supersedes. The four lines written before step 2.18 have neither `level1_scores` nor
+  `inputs_sha256`, `machine` (above), line and supersedes. The four lines written before step 2.18 have neither `level1_scores` nor
   `judges`; the analysis reads them as before (runs scored and judged by hand) and checks the new fields when a line
   has them (analysis_data.score_state and read_judge_meta).
+- Machine record (roadmap 2.19, decisions batches 50 and 51): before the first GPU stage it launches for a job, the
+  runner reads on which machine it runs (read_machine: kernel release, CPU model, GPU model, PCI ids and VRAM size,
+  kernel GPU driver, HSA runtime and ROCm packages of the environment of the GPU stages), and writes it in
+  results/runs/<subdir>/<model>/<run name>.machine.json, next to the run directory (not in it: training moves an
+  unfinished run directory aside). Every value is stored with the file or command it was read from; a value that
+  cannot be read is null with the reason, and the reading is repeated at the next GPU stages of the job until no value
+  is null. The file is a list with one entry per distinct machine ("record"), each with the times it was first and
+  last read, per GPU stage launched on it the time of the last launch ("stages"), and per stage the values that were
+  not read at that launch ("not_read"). A null is unknown, not another machine: a reading belongs to an entry when no
+  value known in both differs, and it fills the nulls of the entry (of several such entries, the last one used). A job
+  resumed on another machine (or after a new kernel) has two entries. The manifest line of the job holds the same list
+  in its field `machine` ([] when nothing is known; lines written before step 2.19 have no such field). An error while
+  the machine is read or its file is read or written is logged in queue.log and the stage is launched all the same; the
+  manifest line then holds what the runner knows. The runner compares no job with another and refuses nothing;
+  `analyze.py health` shows the records and their differences. No host name, user name, path or serial number is
+  recorded. A new machine alone adds no manifest line: a line is added when the outputs change, as before.
 - Integrity reruns: scores/level1.jsonl, judge.jsonl and judge_detail.jsonl embed no run directory and no time and
   compare by file hash. Every line of scores/level1.jsonl records the scorer's version, sha256 and Python version
   (score_level1.scorer_info): two files compare by hash only when both were written in the same environment, which
@@ -117,7 +133,7 @@ Outputs per job: train_run.py's files; nll/ (clean_nll.json, nll_meta.json); gen
 generations.meta.json of generate.py, attempts.jsonl and stage_meta.json of the runner); margin/ (margin.jsonl,
 margin_meta.json); scores/ (level1.jsonl, level1.meta.json); judge/<candidate>/<variant>/ (judge.jsonl,
 judge_detail.jsonl, judge_meta.json). Per queue, in results/queues/<name>/: status.json, queue.log,
-logs/<job>__<stage>__<n>.log.
+logs/<job>__<stage>__<n>.log. Next to the run directory: <run name>.machine.json.
 Exit codes: 0 every job complete, 1 stopped after a repeated failure, 2 refused, 130 interrupted.
 """
 
@@ -131,9 +147,11 @@ import hashlib
 import json
 import math
 import os
+import pwd
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -169,6 +187,9 @@ CPU_ENV = "analysis"                     # the Level-1 stage: the environment of
 BACKUP_SCRIPT = cfg.SCRIPTS_DIR / "backup.sh"
 BACKUP_TIMEOUT_S = 4 * 3600
 TERM_GRACE_S = 60
+MACHINE_FIELD = "machine"                # field of a manifest line: the entries of the job's machine file
+MACHINE_SUFFIX = ".machine.json"         # results/runs/<subdir>/<model>/<run name>.machine.json
+MACHINE_TIMEOUT_S = 120
 QUEUE_KEYS = {"queue", "generation_inputs", "margin_items", "judges", "manifest", "backup", "jobs"}
 JOB_KEYS = {"run": {"id", "kind", "model", "data", "subdir", "learning_rate", "max_steps", "nll_limit"},
             "base": {"id", "kind", "model", "subdir", "smoke", "nll_limit"}}
@@ -623,6 +644,324 @@ def append_manifest(path: Path, record: dict) -> tuple[int, bool]:
     return record["line"], True
 
 
+# ── Machine record ─────────────────────────────────────────────────────────────────
+# Printed by the python of the GPU stages' environment: versions of its ROCm packages and of torch, and the HIP version
+# torch was built with (torch/version.py is read as text: torch is not imported). One line: `conda run` refuses
+# arguments with newlines.
+MACHINE_PROBE_TAG = "MACHINE_PROBE "
+MACHINE_PROBE = (
+    "import importlib.metadata as m, json, re; "
+    "v = {(d.metadata['Name'] or '').lower().replace('_', '-'): d.version for d in m.distributions()}; "
+    "t = m.distribution('torch').locate_file('torch/version.py').read_text() if 'torch' in v else ''; "
+    "h = re.search(r\"^hip\\b[^=]*= *'([^']+)'\", t, re.M); "
+    f"print({MACHINE_PROBE_TAG!r} + json.dumps({{'packages': {{k: x for k, x in v.items() if k == 'torch' or k.startswith('rocm')}}, "
+    "'hip': h.group(1) if h else None}))")
+
+
+class Unreadable(Exception):
+    """A value of the machine record cannot be read; the message is the reason that is recorded (written here, never
+    the text of a command or of an exception, which can hold paths)."""
+
+
+def private_names() -> tuple[str, ...]:
+    """User name, host name and home directory of this machine: a value that holds one of them is not recorded."""
+    names = {os.environ.get("USER"), os.environ.get("LOGNAME"), socket.gethostname(), socket.gethostname().split(".")[0],
+             str(Path.home())}
+    try:
+        names.add(pwd.getpwuid(os.getuid()).pw_name)
+    except KeyError:
+        pass
+    return tuple(sorted(n for n in names if n))
+
+
+def is_private(value, names: tuple[str, ...]) -> bool:
+    """A home path, or one of `names` as a whole word, in any string of a value."""
+    if isinstance(value, dict):
+        return any(is_private(x, names) for kv in value.items() for x in kv)
+    if isinstance(value, (list, tuple)):
+        return any(is_private(x, names) for x in value)
+    if not isinstance(value, str):
+        return False
+    return bool(re.search(r"/(home|users|root)\b", value, re.I)) or any(
+        re.search(rf"(?<![A-Za-z0-9]){re.escape(n)}(?![A-Za-z0-9])", value, re.I) for n in names)
+
+
+def run_text(argv: list[str]) -> str:
+    """Standard output of a command of the machine record. Raises Unreadable; its error output is never used."""
+    try:
+        p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=MACHINE_TIMEOUT_S, env={**os.environ, "PYTHONNOUSERSITE": "1"})
+    except subprocess.TimeoutExpired:
+        raise Unreadable(f"the command did not end within {MACHINE_TIMEOUT_S} s") from None
+    except OSError as e:
+        raise Unreadable(f"the command cannot be started ({type(e).__name__})") from None
+    if p.returncode != 0:
+        raise Unreadable(f"the command ended with exit code {p.returncode}")
+    return p.stdout.decode("utf-8", errors="replace")
+
+
+def file_text(path: Path) -> str:
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace").strip()
+    except FileNotFoundError:
+        raise Unreadable("the file does not exist") from None
+    except OSError as e:
+        raise Unreadable(f"the file cannot be read ({type(e).__name__})") from None
+    if not text:
+        raise Unreadable("the file is empty")
+    return text
+
+
+def rocminfo_gpus(text: str) -> list[dict]:
+    """The agents of type GPU of a rocminfo output: {"name" (the ISA, gfx1030), "marketing_name"}."""
+    gpus = []
+    for block in re.split(r"(?m)^Agent \d+\s*$", text)[1:]:
+        fields: dict = {}
+        for k, v in re.findall(r"(?m)^\s+(Name|Marketing Name|Device Type):[ \t]*(.*?)\s*$", block):
+            fields.setdefault(k, v)                      # the first `Name` is the agent's, later ones are its ISAs
+        if fields.get("Device Type") == "GPU":
+            gpus.append({"name": fields.get("Name"), "marketing_name": fields.get("Marketing Name")})
+    return gpus
+
+
+def read_machine(fs: Path = Path("/"), run=run_text, names: tuple[str, ...] | None = None) -> dict:
+    """The machine this process runs on: {field: {"value", "source"}}, and {"value": null, "source", "reason"} for a
+    value that cannot be read. `fs` (root of the file system), `run` (argv -> output) and `names` (private_names) are
+    replaced in the tests. Nothing here allocates GPU memory or needs the GPU lock. Every GPU of the machine that the
+    kernel or rocminfo shows is listed. Holds no quantity that changes while the machine does not (free memory, clocks,
+    temperatures), so that two readings on one machine are equal."""
+    fs = Path(fs)
+    names = private_names() if names is None else names
+    env_cmd = [conda_exe(), "run", "--no-capture-output", "-n", CONDA_ENV]
+    in_env = f"conda run -n {CONDA_ENV}"
+    cache: dict = {}
+
+    def once(key, fn):
+        """One call per command, whatever the number of values read from it."""
+        if key not in cache:
+            try:
+                cache[key] = (fn(), None)
+            except Unreadable as e:
+                cache[key] = (None, str(e))
+        out, why = cache[key]
+        if why:
+            raise Unreadable(why)
+        return out
+
+    def rocminfo() -> str:
+        return once("rocminfo", lambda: run([*env_cmd, "rocminfo"]))
+
+    def gpus() -> list[dict]:
+        found = rocminfo_gpus(rocminfo())
+        if not found:
+            raise Unreadable("the command shows no GPU")
+        return found
+
+    def gpu_names(key: str) -> list[str]:
+        values = [g[key] for g in gpus()]
+        if not all(values):
+            raise Unreadable("the command does not show it for every GPU")
+        return values
+
+    def hsa() -> str:
+        m = re.search(r"(?m)^Runtime Version:\s*(\S+)", rocminfo())
+        if not m:
+            raise Unreadable("the command does not show it")
+        return m.group(1)
+
+    def probe() -> dict:
+        def read():
+            for line in run([*env_cmd, "python", "-c", MACHINE_PROBE]).splitlines():
+                if line.startswith(MACHINE_PROBE_TAG):
+                    return json.loads(line[len(MACHINE_PROBE_TAG):])
+            raise Unreadable("the command printed no result")
+        return once("probe", read)
+
+    def packages() -> dict:
+        """torch and the ROCm packages. The device packages (one per GPU architecture, 26 in the frozen environment)
+        are one item with their distinct versions, so that the value needs no other reading."""
+        device, out, versions = "rocm-sdk-device-", {}, set()
+        for k, v in sorted(probe()["packages"].items()):
+            if k.startswith(device):
+                versions.add(v)
+            else:
+                out[k] = v
+        if versions:
+            out[device + "*"] = ", ".join(sorted(versions))
+        if not any(k.startswith("rocm") for k in out):
+            raise Unreadable("the environment has no package named rocm*")
+        return out
+
+    def hip() -> str:
+        if not probe()["hip"]:
+            raise Unreadable("torch is not installed or names no HIP version")
+        return probe()["hip"]
+
+    def cards() -> list[Path]:
+        """/sys/class/drm/card<N>/device of the AMD GPUs, in the order of N."""
+        found = [(int(m.group(1)), c / "device") for c in (fs / "sys/class/drm").glob("card*")
+                 if (m := re.fullmatch(r"card(\d+)", c.name))]
+        out = []
+        for _n, d in sorted(found):
+            try:
+                if file_text(d / "vendor").lower() == "0x1002":
+                    out.append(d)
+            except Unreadable:
+                continue
+        if not out:
+            raise Unreadable("no AMD GPU in /sys/class/drm")
+        return out
+
+    def pci() -> list[dict]:
+        def ident(d: Path, name: str) -> str | None:
+            try:
+                return file_text(d / name).lower().removeprefix("0x")
+            except Unreadable:
+                return None
+        return [{k: ident(d, k) for k in ("vendor", "device", "subsystem_vendor", "subsystem_device", "revision")}
+                for d in cards()]
+
+    def drivers() -> list[str]:
+        links = [d / "driver" for d in cards()]
+        if not all(os.path.islink(x) for x in links):
+            raise Unreadable("a GPU has no kernel driver bound to it")
+        return [Path(os.readlink(x)).name for x in links]
+
+    def cpu() -> str:
+        m = re.search(r"(?m)^model name\s*:\s*(.+?)\s*$", file_text(fs / "proc/cpuinfo"))
+        if not m:
+            raise Unreadable("the file has no `model name`")
+        return m.group(1)
+
+    card = "/sys/class/drm/card*/device/"
+    fields = {
+        "kernel_release": ("/proc/sys/kernel/osrelease", lambda: file_text(fs / "proc/sys/kernel/osrelease")),
+        "cpu_model": ("/proc/cpuinfo", cpu),
+        "gpu_model": (f"{in_env} rocminfo", lambda: gpu_names("marketing_name")),
+        "gpu_isa": (f"{in_env} rocminfo", lambda: gpu_names("name")),
+        "gpu_pci_ids": (card + "{vendor,device,subsystem_vendor,subsystem_device,revision}", pci),
+        "gpu_vram_bytes": (card + "mem_info_vram_total",
+                           lambda: [int(file_text(d / "mem_info_vram_total")) for d in cards()]),
+        "gpu_driver": (card + "driver", drivers),
+        # `version` exists only for a driver that declares one (the out-of-tree amdgpu-dkms); the driver of the kernel
+        # tree is identified by the kernel release and by srcversion, a hash of its sources
+        "gpu_driver_version": ("/sys/module/amdgpu/version", lambda: file_text(fs / "sys/module/amdgpu/version")),
+        "gpu_driver_srcversion": ("/sys/module/amdgpu/srcversion",
+                                  lambda: file_text(fs / "sys/module/amdgpu/srcversion")),
+        "hsa_runtime_version": (f"{in_env} rocminfo", hsa),
+        "rocm_packages": (f"{in_env} python (importlib.metadata)", packages),
+        "torch_hip_version": (f"{in_env} python (torch/version.py)", hip),
+    }
+    record = {}
+    for name, (source, read) in fields.items():
+        try:
+            value, why = read(), None
+            if is_private(value, names):
+                value, why = None, "the text read holds a user name, a host name or a home path: not recorded"
+        except Unreadable as e:
+            value, why = None, str(e)
+        except Interrupted:
+            raise
+        except Exception as e:                       # an output of an unexpected shape: recorded, never a failed job
+            value, why = None, f"the text read has an unexpected shape ({type(e).__name__})"
+        record[name] = {"value": value, "source": source, **({"reason": why} if why else {})}
+    return record
+
+
+def machine_values(record: dict) -> dict:
+    return {k: (v.get("value") if isinstance(v, dict) else None) for k, v in record.items()}
+
+
+def same_value(a, b) -> bool:
+    """No known part of the two values differs: a null, alone or inside a list or an object, is unknown."""
+    if a is None or b is None:
+        return True
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_value(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(same_value, a, b))
+    return a == b
+
+
+def same_machine(a: dict, b: dict) -> bool:
+    va, vb = machine_values(a), machine_values(b)
+    return all(same_value(va.get(k), vb.get(k)) for k in va.keys() | vb.keys())
+
+
+def fill_value(a, b):
+    """`a` with its nulls taken from `b` (two values for which same_value is true)."""
+    if a is None or b is None:
+        return b if a is None else a
+    if isinstance(a, dict):
+        return {k: fill_value(a[k], b[k]) for k in a}
+    if isinstance(a, list):
+        return [fill_value(x, y) for x, y in zip(a, b)]
+    return a
+
+
+def fill_record(a: dict, b: dict) -> dict:
+    """Record `a` with its nulls taken from record `b` of the same machine, each value with its source."""
+    out = {}
+    for k in [*a, *(x for x in b if x not in a)]:
+        ca, cb = ({} if not isinstance(r.get(k), dict) else r[k] for r in (a, b))
+        cell = cb if ca.get("value") is None and cb.get("value") is not None else ca or cb
+        out[k] = {**cell, "value": fill_value(ca.get("value"), cb.get("value"))}
+    return out
+
+
+def machine_path(run_dir: Path) -> Path:
+    return Path(run_dir).parent / f"{Path(run_dir).name}{MACHINE_SUFFIX}"
+
+
+def machine_entries(run_dir: Path) -> list[dict]:
+    """The entries of the machine file of a run directory; [] if there is none, it cannot be read or it is not one."""
+    try:
+        doc = json.loads(machine_path(run_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):                    # ValueError: not JSON, or not UTF-8
+        return []
+    entries = doc.get("machines") if isinstance(doc, dict) else None
+    ok = isinstance(entries, list) and all(isinstance(e, dict) and isinstance(e.get("record"), dict)
+                                           and isinstance(e.get("stages"), dict) for e in entries)
+    return entries if ok else []
+
+
+def note_machine(entries: list[dict], stage: str, record: dict, now: str) -> tuple[list[dict], bool]:
+    """The entries with `stage` launched on the machine of `record`: in the entry of the same machine (the last one
+    used, if the nulls of the record leave several), or in a new one. Returns (new entries, whether a machine was added
+    to an earlier one). Writes nothing."""
+    entries = json.loads(json.dumps(entries))
+    same = [e for e in entries if same_machine(e["record"], record)]
+    added = bool(entries) and not same
+    if same:
+        entry = max(reversed(same), key=lambda e: str(e.get("last_read_utc")))
+        entry["record"] = fill_record(entry["record"], record)
+    else:
+        entry = {"first_read_utc": now, "stages": {}, "record": record}
+        entries.append(entry)
+    entry["last_read_utc"] = now
+    entry["stages"].pop(stage, None)                 # so that the stages stay in the order of their last launch
+    entry["stages"][stage] = now
+    not_read = entry.pop("not_read", None)
+    not_read = {k: v for k, v in not_read.items() if k != stage} if isinstance(not_read, dict) else {}
+    nulls = [k for k, v in machine_values(record).items() if v is None]
+    if nulls:
+        not_read[stage] = nulls
+    if not_read:
+        entry["not_read"] = not_read
+    return entries, added
+
+
+def write_machine(run_dir: Path, entries: list[dict]) -> str | None:
+    """Writes the machine file. Returns the name given to a file found in its place that was not one, if any."""
+    path, aside = machine_path(run_dir), None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and not machine_entries(run_dir):       # not a machine file: kept aside, never overwritten
+        aside = f"{path.name}.unreadable-{time.time_ns()}"
+        os.replace(path, path.with_name(aside))
+    tr.write_json_atomic(path, {"machines": entries})
+    return aside
+
+
 # ── Runner ─────────────────────────────────────────────────────────────────────────
 def conda_exe() -> str:
     return os.environ.get("CONDA_EXE") or shutil.which("conda") or str(Path.home() / "miniconda3" / "bin" / "conda")
@@ -653,7 +992,7 @@ def pgid_alive(pgid: int | None) -> bool:
 class Runner:
     def __init__(self, queue: Queue, out_dir: Path | None = None, prefix: list[str] | None = None,
                  scripts_dir: Path = cfg.SCRIPTS_DIR, backup_cmd: list[str] | None = None,
-                 root: Path = cfg.ROOT, recheck=None, cpu_prefix: list[str] | None = None):
+                 root: Path = cfg.ROOT, recheck=None, cpu_prefix: list[str] | None = None, machine_reader=None):
         self.q = queue
         self.out = Path(out_dir) if out_dir else cfg.QUEUES_DIR / queue.name
         self.prefix = default_prefix() if prefix is None else prefix
@@ -662,6 +1001,9 @@ class Runner:
         self.backup_cmd = [str(BACKUP_SCRIPT), "after-run"] if backup_cmd is None else backup_cmd
         self.root = Path(root)
         self.recheck = recheck            # callable(job) -> None before every job; default: inputs and code state
+        self.machine_reader = read_machine if machine_reader is None else machine_reader     # () -> record
+        self.machine_read: dict[str, dict] = {}         # job id -> the record this runner read for it
+        self.machine_known: dict[str, list[dict]] = {}  # job id -> the entries of its machine file, written or not
         self.proc: subprocess.Popen | None = None
         self.interrupted = False
         self.status: dict = {}
@@ -915,7 +1257,34 @@ class Runner:
             self.log(f"{job.id}: {stage} not complete ({why})")
             self.run_stage(job, stage)
 
+    def record_machine(self, job: Job, stage: str) -> None:
+        """Before a GPU stage: read the machine (once per job, and again while a value is null) and write it with the
+        stage in the job's machine file. Never stops the queue: an error is logged (decisions batch 51, 4a). A signal
+        interrupts the runner as anywhere else."""
+        try:
+            record = self.machine_read.get(job.id)
+            if record is None or None in machine_values(record).values():
+                new = self.machine_reader()
+                record = fill_record(new, record) if record is not None and same_machine(new, record) else new
+                self.machine_read[job.id] = record
+            known = self.machine_known.get(job.id)
+            known, added = note_machine(machine_entries(job.run_dir) if known is None else known, stage, record, utc_now())
+            self.machine_known[job.id] = known          # for the manifest line, even if the file cannot be written
+            if added:
+                self.log(f"{job.id}: {stage} runs on another machine than the one already recorded for this job; both "
+                         f"are kept in {rel(machine_path(job.run_dir), self.root)}")
+            aside = write_machine(job.run_dir, known)
+            if aside:
+                self.log(f"{job.id}: the machine file could not be read as one; kept as {aside}")
+        except Interrupted:
+            raise
+        except Exception as e:
+            self.log(f"{job.id}: machine record of {stage} not complete ({type(e).__name__}: {e}); the stage is "
+                     f"launched all the same")
+
     def run_stage(self, job: Job, stage: str) -> None:
+        if stage != LEVEL1_STAGE:
+            self.record_machine(job, stage)
         st = self.stage_status(job, stage)
         failures = 0
         batch = None
@@ -1214,6 +1583,7 @@ class Runner:
                 LEVEL1_HASH_KEY: level1,
             },
             JUDGES_FIELD: judges,
+            MACHINE_FIELD: self.machine_known.get(job.id) or machine_entries(job.run_dir),
             "inputs_sha256": {"clean_eval": (nmeta.get("inputs") or {}).get("clean_eval_sha256"),
                               "generation_inputs": self.q.generation_inputs.sha256,
                               "margin_items": self.q.margin_items.sha256},

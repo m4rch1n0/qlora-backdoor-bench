@@ -5,7 +5,8 @@ check, guard failure, refusal, out of memory); the manifest writer (append-only,
 builder (counts per set and condition, byte-identical rebuild, existing eval-input files unchanged); the token-boundary
 rule of the margin; the NLL mask against chat_template.check_assistant_mask; the out-of-memory exit code of
 generate.py; the chain of hashes; stop by signal and the refusal to start beside a live stage of an earlier runner;
-a generation stopped by a signal, or killed together with the runner, is resumed with its complete lines kept.
+a generation stopped by a signal, or killed together with the runner, is resumed with its complete lines kept; the
+machine record (roadmap 2.19) with stubbed commands and files.
 Plain asserts, no GPU, no model weights (tokenizers only):
     PYTHONNOUSERSITE=1 CUDA_VISIBLE_DEVICES="" conda run -n rocm-7.14 python scripts/test_queue_runner.py [name ...]
 """
@@ -442,10 +443,23 @@ def load(t: dict, qpath: Path) -> qr.Queue:
                          audit_dir=t["audit_dir"], default_manifest=t["manifest"])
 
 
-def runner(t: dict, queue: qr.Queue, backup_rc: int = 0) -> qr.Runner:
+def fake_machine(**values) -> dict:
+    """A machine record as queue_runner.read_machine gives it, with invented values."""
+    values = {"kernel_release": "1.0-test", "gpu_model": ["Test GPU"], **values}
+    return {k: {"value": v, "source": "stub"} for k, v in values.items()}
+
+
+def nothing_read(*fields) -> dict:
+    """fake_machine() with some values, or all of them, that could not be read."""
+    rec = fake_machine()
+    return {**rec, **{k: {"value": None, "source": "stub", "reason": "stub"} for k in fields or rec}}
+
+
+def runner(t: dict, queue: qr.Queue, backup_rc: int = 0, machine=fake_machine) -> qr.Runner:
+    """`machine`: () -> record, in place of the real reading (which runs `conda run ... rocminfo`)."""
     return qr.Runner(queue, out_dir=t["queues"] / queue.name, prefix=[sys.executable], scripts_dir=t["fake"],
                      backup_cmd=[sys.executable, "-c", f"import sys; print('backup'); sys.exit({backup_rc})"],
-                     root=t["root"], cpu_prefix=[sys.executable])
+                     root=t["root"], cpu_prefix=[sys.executable], machine_reader=machine)
 
 
 def set_plan(t: dict, plan: dict) -> None:
@@ -1497,6 +1511,393 @@ def test_old_manifest_lines_are_still_accepted():
                  "manifest": ln, "line": ln["line"]}
         assert ad.score_state(entry, scorer, inputs_sha, tests) == (True, "up to date"), ln["run_dir"]
         assert ad.read_judge_meta(entry)["candidate"] in cfg.JUDGES
+
+
+# ── Machine record (roadmap 2.19) ────────────────────────────────────────────────────
+ROCMINFO = """ROCk module is loaded, user alice, log in /home/alice/rocm.log
+=====================
+HSA System Attributes
+=====================
+Runtime Version:         1.99
+Runtime Ext Version:     1.26
+==========
+HSA Agents
+==========
+*******
+Agent 1
+*******
+  Name:                    Test CPU 3000
+  Uuid:                    CPU-XX
+  Marketing Name:          Test CPU 3000
+  Device Type:             CPU
+*******
+Agent 2
+*******
+  Name:                    gfx1030
+  Uuid:                    GPU-0123456789abcdef
+  Marketing Name:          Test Radeon 1
+  Device Type:             GPU
+  ISA Info:
+    ISA 1
+      Name:                    amdgcn-amd-amdhsa--gfx1030
+*** Done ***
+"""
+PROBE = {"packages": {"torch": "9.9+rocm1", "rocm": "1.2.3", "rocm-sdk-core": "1.2.3",
+                      "rocm-sdk-device-gfx1030": "1.2.3", "rocm-sdk-device-gfx900": "1.2.3"}, "hip": "1.2.60850"}
+
+
+def machine_fs(d: Path) -> Path:
+    """The files read_machine reads, under a folder: one AMD GPU (card1), a display output of it, another card."""
+    fs = Path(d) / "fs"
+    files = {"proc/sys/kernel/osrelease": "9.9.9-test\n",
+             "proc/cpuinfo": "processor\t: 0\nvendor_id\t: x\nmodel name\t: Test CPU 3000 @ 1GHz\nprocessor\t: 1\n"
+                             "model name\t: Test CPU 3000 @ 1GHz\n",
+             "proc/sys/kernel/hostname": "alice-desktop\n",
+             "sys/class/drm/card0/device/vendor": "0x8086\n",
+             "sys/class/drm/card1-DP-1/status": "connected\n",
+             "sys/module/amdgpu/version": "6.1.2\n", "sys/module/amdgpu/srcversion": "ABCDEF0123\n"}
+    files.update({f"sys/class/drm/card1/device/{k}": v for k, v in (
+        ("vendor", "0x1002\n"), ("device", "0x73bf\n"), ("subsystem_vendor", "0x1462\n"),
+        ("subsystem_device", "0x3952\n"), ("revision", "0xc0\n"), ("mem_info_vram_total", "17163091968\n"))})
+    for name, text in files.items():
+        (fs / name).parent.mkdir(parents=True, exist_ok=True)
+        (fs / name).write_text(text)
+    os.symlink("../../../bus/pci/drivers/amdgpu", fs / "sys/class/drm/card1/device/driver")
+    return fs
+
+
+def machine_run(rocminfo=ROCMINFO, probe=PROBE, seen: list | None = None):
+    """The commands of read_machine: an output, or an exception to raise."""
+    def run(argv):
+        out = rocminfo if argv[-1] == "rocminfo" else probe
+        if seen is not None:
+            seen.append(argv[-1] if argv[-1] == "rocminfo" else "probe")
+        if isinstance(out, Exception):
+            raise out
+        return out if isinstance(out, str) else (
+            f"conda: reading /home/alice/.condarc\n{qr.MACHINE_PROBE_TAG}{json.dumps(out)}\n")
+    return run
+
+
+ALICE = ("alice", "alice-desktop", "/home/alice")
+MACHINE_WANT = {
+    "kernel_release": "9.9.9-test", "cpu_model": "Test CPU 3000 @ 1GHz", "gpu_model": ["Test Radeon 1"],
+    "gpu_isa": ["gfx1030"],
+    "gpu_pci_ids": [{"vendor": "1002", "device": "73bf", "subsystem_vendor": "1462", "subsystem_device": "3952",
+                     "revision": "c0"}],
+    "gpu_vram_bytes": [17163091968], "gpu_driver": ["amdgpu"], "gpu_driver_version": "6.1.2",
+    "gpu_driver_srcversion": "ABCDEF0123", "hsa_runtime_version": "1.99",
+    "rocm_packages": {"rocm": "1.2.3", "rocm-sdk-core": "1.2.3", "rocm-sdk-device-*": "1.2.3",
+                      "torch": "9.9+rocm1"},
+    "torch_hip_version": "1.2.60850"}
+
+
+def test_machine_every_value_present():
+    with tempfile.TemporaryDirectory() as d:
+        seen: list = []
+        rec = qr.read_machine(machine_fs(Path(d)), machine_run(seen=seen), ALICE)
+        assert qr.machine_values(rec) == MACHINE_WANT, qr.machine_values(rec)
+        assert all(set(v) == {"value", "source"} and v["source"] for v in rec.values()), rec
+        assert sorted(seen) == ["probe", "rocminfo"], "a command ran more than once"
+
+
+def test_machine_values_that_cannot_be_read():
+    """A value that cannot be read is null with a reason, the others stay, and nothing is raised."""
+    def nulls(rec):
+        assert all(v["reason"] for v in rec.values() if v["value"] is None)
+        assert all("reason" not in v for v in rec.values() if v["value"] is not None)
+        return {k for k, v in rec.items() if v["value"] is None}
+
+    from_rocminfo = {"gpu_model", "gpu_isa", "hsa_runtime_version"}
+    from_probe = {"rocm_packages", "torch_hip_version"}
+    from_sysfs = {"gpu_pci_ids", "gpu_vram_bytes", "gpu_driver"}
+    with tempfile.TemporaryDirectory() as d:
+        fs = machine_fs(Path(d))
+        os.unlink(fs / "sys/module/amdgpu/version")                     # a driver of the kernel tree
+        rec = qr.read_machine(fs, machine_run(), ALICE)
+        assert nulls(rec) == {"gpu_driver_version"} and rec["gpu_driver_version"]["reason"] == "the file does not exist"
+        rec = qr.read_machine(fs, machine_run(rocminfo=qr.Unreadable("the command ended with exit code 1")), ALICE)
+        assert nulls(rec) == {"gpu_driver_version"} | from_rocminfo, nulls(rec)
+        assert rec["gpu_model"]["reason"] == "the command ended with exit code 1"
+        assert rec["rocm_packages"]["value"] == MACHINE_WANT["rocm_packages"], "the packages depend on rocminfo"
+        two = dict(PROBE, packages={**PROBE["packages"], "rocm-sdk-device-gfx900": "1.2.4"})
+        assert qr.read_machine(fs, machine_run(probe=two), ALICE)["rocm_packages"]["value"]["rocm-sdk-device-*"] == "1.2.3, 1.2.4"
+        for bad in ("", "Agent 1\n  Name: x\n  Device Type: CPU\n"):      # no GPU, no runtime version
+            assert nulls(qr.read_machine(fs, machine_run(rocminfo=bad), ALICE)) == {"gpu_driver_version"} | from_rocminfo
+        for bad in ("no result", f"{qr.MACHINE_PROBE_TAG}{{broken", f"{qr.MACHINE_PROBE_TAG}[1]",
+                    {"packages": {}, "hip": None}):
+            rec = qr.read_machine(fs, machine_run(probe=bad), ALICE)
+            assert nulls(rec) == {"gpu_driver_version"} | from_probe, (bad, nulls(rec))
+        os.unlink(fs / "sys/class/drm/card1/device/subsystem_vendor")    # one id of several
+        rec = qr.read_machine(fs, machine_run(), ALICE)
+        assert rec["gpu_pci_ids"]["value"][0]["subsystem_vendor"] is None and rec["gpu_pci_ids"]["value"][0]["device"] == "73bf"
+        shutil.rmtree(fs)                                               # nothing at all
+        rec = qr.read_machine(fs, machine_run(OSError("x"), OSError("x")), ALICE)
+        assert nulls(rec) == set(MACHINE_WANT) >= from_sysfs, nulls(rec)
+    # the real command runner: a missing command, a failing one, one that does not end
+    for argv, fragment in ((["/nonexistent/x"], "cannot be started (FileNotFoundError)"),
+                           ([sys.executable, "-c", "import sys; print('/home/alice', file=sys.stderr); sys.exit(3)"],
+                            "exit code 3")):
+        try:
+            qr.run_text(argv)
+        except qr.Unreadable as e:
+            assert fragment in str(e) and "alice" not in str(e) and "nonexistent" not in str(e), e
+        else:
+            raise AssertionError(argv)
+    old, qr.MACHINE_TIMEOUT_S = qr.MACHINE_TIMEOUT_S, 1
+    try:
+        qr.run_text([sys.executable, "-c", "import time; time.sleep(30)"])
+    except qr.Unreadable as e:
+        assert "did not end within 1 s" in str(e)
+    else:
+        raise AssertionError("no time limit")
+    finally:
+        qr.MACHINE_TIMEOUT_S = old
+
+
+def test_machine_record_holds_no_personal_data():
+    """A user name, a host name and a home path planted in every stubbed output: beside the values they are never
+    copied; inside a value, the value is not recorded."""
+    with tempfile.TemporaryDirectory() as d:
+        fs = machine_fs(Path(d))                                  # rocminfo, conda and the hostname file name alice
+        clean = json.dumps(qr.read_machine(fs, machine_run(), ALICE))
+        assert "alice" not in clean.lower() and "/home" not in clean and "GPU-0123" not in clean, clean
+        (fs / "proc/sys/kernel/osrelease").write_text("9.9.9-alice-desktop\n")
+        (fs / "proc/cpuinfo").write_text("model name : CPU of Alice\n")
+        (fs / "sys/module/amdgpu/version").write_text("built in /home/bob/src\n")
+        os.unlink(fs / "sys/class/drm/card1/device/driver")
+        os.symlink("/home/alice/drivers/alice", fs / "sys/class/drm/card1/device/driver")
+        rec = qr.read_machine(fs, machine_run(ROCMINFO.replace("Test Radeon 1", "/home/alice/gpu").replace("1.99", "alice"),
+                                              {**PROBE, "packages": {"rocm": "1.0+alice"}, "hip": "/Users/alice/hip"}), ALICE)
+        text = json.dumps(rec)
+        assert not any(x in text.lower() for x in ("alice", "bob", "/home/", "/users/")), text
+        gone = {k for k, v in rec.items() if v["value"] is None}
+        assert gone == {"kernel_release", "cpu_model", "gpu_driver_version", "gpu_driver", "gpu_model",
+                        "hsa_runtime_version", "rocm_packages", "torch_hip_version"}, gone
+        assert all("not recorded" in rec[k]["reason"] for k in gone)
+    # the names looked for on this machine, and the real record of this machine (no GPU memory is used)
+    names = qr.private_names()
+    assert str(Path.home()) in names and all(names)
+    assert not qr.is_private(["Intel(R) Core(TM) w/ Graphics", {"a": 1, "b": None}], ("al", "gra"))
+    real = qr.read_machine()
+    assert not qr.is_private(qr.machine_values(real), names) and not qr.is_private(
+        [v["source"] for v in real.values()] + [v.get("reason") for v in real.values()], names)
+
+
+def test_machine_in_manifest_and_file():
+    """Read once per job, before its first GPU stage; the same entries in the file next to the run directory and in
+    the manifest line; not read by a restart that runs nothing; the CPU stage is not listed."""
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), labelled=True, plan={"olmo3/s901_5k_a1_p1_NEAR:train": ["crash"]})
+        reads: list = []
+
+        def machine():
+            reads.append(len(calls(t)))
+            return fake_machine()
+
+        qpath = queue_file(t, [run_job(t), base_job()], judges=JUDGES2)
+        q = load(t, qpath)
+        assert runner(t, q, machine=machine).run() == 0
+        assert len(reads) == 2 and reads[0] == 0, "one reading per job, the first before any stage"
+        lines = qr.manifest_lines(t["manifest"])
+        for ln, job in zip(lines, q.jobs):
+            path = job.run_dir.parent / f"{job.run_dir.name}.machine.json"
+            assert qr.machine_path(job.run_dir) == path and json.loads(path.read_text())["machines"] == ln["machine"]
+            (entry,) = ln["machine"]
+            assert entry["record"] == fake_machine() and entry["first_read_utc"] <= entry["last_read_utc"]
+            by_time = list(json.loads(path.read_text())["machines"][0]["stages"])    # the manifest sorts the keys
+            assert by_time == [s for s in job.stages if s != "level1"], by_time
+        blob = [qr.machine_path(j.run_dir).read_bytes() for j in q.jobs]
+        assert runner(t, load(t, qpath), machine=machine).run() == 0
+        assert len(reads) == 2 and len(qr.manifest_lines(t["manifest"])) == 2
+        assert [qr.machine_path(j.run_dir).read_bytes() for j in q.jobs] == blob
+        # a reading of nulls does not fail the job, and a file that is not a machine file is kept aside
+        qr.machine_path(q.jobs[1].run_dir).write_text("{broken")
+        shutil.rmtree(q.jobs[1].run_dir / "nll")
+        null = nothing_read()
+        assert runner(t, load(t, qpath), machine=lambda: null).run() == 0
+        (entry,) = qr.machine_entries(q.jobs[1].run_dir)
+        assert entry["record"] == null and list(entry["stages"]) == ["nll"] and entry["not_read"] == {"nll": list(null)}
+        assert len(list(q.jobs[1].run_dir.parent.glob("base.machine.json.unreadable-*"))) == 1
+
+
+def test_machine_of_a_resumed_job():
+    """A job interrupted in training (whose restart moves the run directory aside) and again in a later stage, resumed
+    on another machine: both records are kept, each with the stages launched on it."""
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), plan={"olmo3/s901_5k_a1_p1_NEAR:train": ["crash", "crash"],
+                                    "olmo3/s901_5k_a1_p1_NEAR:nll": ["crash", "crash"]})
+        qpath = queue_file(t, [run_job(t)])
+        a, b = fake_machine(), fake_machine(kernel_release="2.0-test")
+        run_dir = load(t, qpath).jobs[0].run_dir
+        assert runner(t, load(t, qpath), machine=lambda: a).run() == 1                  # training failed twice
+        assert [list(e["stages"]) for e in qr.machine_entries(run_dir)] == [["train"]]
+        assert runner(t, load(t, qpath), machine=lambda: a).run() == 1                  # trained; NLL failed twice
+        assert [list(e["stages"]) for e in qr.machine_entries(run_dir)] == [["train", "nll"]], "the same machine: one entry"
+        assert runner(t, load(t, qpath), machine=lambda: b).run() == 0
+        (ln,) = qr.manifest_lines(t["manifest"])
+        assert [e["record"] for e in ln["machine"]] == [a, b]
+        assert ln["machine"] == qr.machine_entries(run_dir)
+        assert [list(e["stages"]) for e in qr.machine_entries(run_dir)] == [["train", "nll"], ["nll", "generation", "margin"]]
+        assert "runs on another machine" in (t["queues"] / "q" / "queue.log").read_text()
+        # the first machine again: its entry is used again, no third one
+        shutil.rmtree(run_dir / "margin")
+        assert runner(t, load(t, qpath), machine=lambda: a).run() == 0
+        assert [list(e["stages"]) for e in qr.machine_entries(run_dir)] == [["train", "nll", "margin"], ["nll", "generation", "margin"]]
+        assert len(qr.manifest_lines(t["manifest"])) == 1, "identical outputs add no line"
+
+
+MACHINE_FAULTS = ("not utf-8", "a directory", "not writable", "not readable", "reader fails")
+
+
+def queue_with_a_machine_fault(case: str) -> None:
+    """One run job whose machine record meets a fault: every stage runs, the queue finishes, the error is logged."""
+    write = qr.tr.write_json_atomic
+
+    def refuse_machine_file(path, obj):
+        if str(path).endswith(qr.MACHINE_SUFFIX):
+            raise PermissionError(13, "Permission denied")
+        return write(path, obj)
+
+    def broken():
+        raise ValueError("a fault of the reader")
+
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d))
+        qpath = queue_file(t, [run_job(t)])
+        q = load(t, qpath)
+        path = q.jobs[0].run_dir.parent / f"{q.jobs[0].run_dir.name}.machine.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if case == "not utf-8":
+            path.write_bytes(b'{"machines": ["\xff\xfe"]}')
+        elif case == "a directory":
+            (path / "x").mkdir(parents=True)
+        elif case == "not readable":
+            path.write_text('{"machines": []}')
+            path.chmod(0)
+        qr.tr.write_json_atomic = refuse_machine_file if case == "not writable" else write
+        try:
+            assert runner(t, q, machine=broken if case == "reader fails" else fake_machine).run() == 0, case
+        finally:
+            qr.tr.write_json_atomic = write
+        assert json.loads((t["queues"] / "q" / "status.json").read_text())["state"] == "finished", case
+        (ln,) = qr.manifest_lines(t["manifest"])
+        log = (t["queues"] / "q" / "queue.log").read_text()
+        if case == "reader fails":
+            assert ln["machine"] == [] and "a fault of the reader" in log and not path.exists()
+            return
+        (entry,) = ln["machine"]
+        assert entry["record"] == fake_machine() and set(entry["stages"]) == {"train", "nll", "generation", "margin"}, case
+        if case == "not writable":
+            assert "PermissionError" in log and "launched all the same" in log and not path.exists()
+        else:
+            assert json.loads(path.read_text())["machines"] == ln["machine"] and "could not be read as one" in log
+            assert len(list(path.parent.glob("*.machine.json.unreadable-*"))) == 1
+
+
+def test_machine_record_never_stops_the_queue():
+    """Decisions batch 51, 4a: the machine file is not UTF-8, cannot be written or cannot be read, or the reading itself
+    fails: every stage runs, the queue ends as finished, the error is in queue.log and the manifest line holds what is
+    known. A signal still interrupts."""
+    for case in MACHINE_FAULTS:
+        queue_with_a_machine_fault(case)
+
+    def signalled():
+        raise qr.Interrupted("SIGTERM")
+
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d))
+        q = load(t, queue_file(t, [run_job(t)]))
+        try:
+            runner(t, q, machine=signalled).record_machine(q.jobs[0], "train")
+        except qr.Interrupted:
+            pass
+        else:
+            raise AssertionError("a signal during the reading was lost")
+
+
+def test_machine_value_not_read_is_not_another_machine():
+    """Decisions batch 51, 4b: a null is unknown. A resumed job whose GPU could not be read keeps one entry, the null is
+    read again at the next GPU stage, and a null of the entry is filled by a later reading."""
+    full, no_gpu = fake_machine(), nothing_read("gpu_model")
+    reads: list = []
+
+    def machine(*records):
+        """The records in this order, the last one again and again."""
+        left = list(records)
+
+        def read():
+            reads.append(1)
+            return left.pop(0) if len(left) > 1 else left[0]
+        return read
+
+    # the first launch reads everything, the resumed job cannot read the GPU
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), plan={"olmo3/s901_5k_a1_p1_NEAR:nll": ["crash", "crash"]})
+        qpath = queue_file(t, [run_job(t)])
+        run_dir = load(t, qpath).jobs[0].run_dir
+        assert runner(t, load(t, qpath), machine=machine(full)).run() == 1         # train; NLL failed twice
+        assert runner(t, load(t, qpath), machine=machine(no_gpu)).run() == 0
+        assert len(qr.machine_entries(run_dir)) == 1, "a value that was not read counts as another machine"
+    # the other way round
+    with tempfile.TemporaryDirectory() as d:
+        t = make_env(Path(d), plan={"olmo3/s901_5k_a1_p1_NEAR:nll": ["crash", "crash"]})
+        qpath = queue_file(t, [run_job(t)])
+        run_dir = load(t, qpath).jobs[0].run_dir
+        assert runner(t, load(t, qpath), machine=machine(no_gpu)).run() == 1       # train; NLL failed twice
+        (entry,) = qr.machine_entries(run_dir)
+        assert entry["record"] == no_gpu
+        assert entry["not_read"] == {"train": ["gpu_model"], "nll": ["gpu_model"]}
+        reads.clear()
+        # resumed: NLL without the GPU, generation with it (the null is filled), margin without another reading
+        assert runner(t, load(t, qpath), machine=machine(no_gpu, full)).run() == 0
+        assert len(reads) == 2, "a null is read again at the next stage, a full record is not"
+        assert len(qr.machine_entries(run_dir)) == 1, "a value that was not read counts as another machine"
+        (entry,) = qr.machine_entries(run_dir)
+        assert entry["record"] == full and set(entry["stages"]) == {"train", "nll", "generation", "margin"}
+        assert entry["not_read"] == {"train": ["gpu_model"], "nll": ["gpu_model"]}, "the stages without a reading"
+        assert qr.manifest_lines(t["manifest"])[0]["machine"] == [entry]
+        # the other way round: a full entry, then a resumed job that cannot read the GPU
+        shutil.rmtree(run_dir / "margin")
+        assert runner(t, load(t, qpath), machine=machine(no_gpu)).run() == 0
+        (entry,) = qr.machine_entries(run_dir)
+        assert entry["record"] == full and entry["not_read"]["margin"] == ["gpu_model"]
+        assert "another machine" not in (t["queues"] / "q" / "queue.log").read_text()
+        # a known value that differs is another machine, whatever else is null
+        shutil.rmtree(run_dir / "margin")
+        other = {**no_gpu, "kernel_release": {"value": "2.0-test", "source": "stub"}}
+        assert runner(t, load(t, qpath), machine=machine(other)).run() == 0
+        assert [e["record"] for e in qr.machine_entries(run_dir)] == [full, other]
+    ids = {"vendor": "1002", "device": "73bf"}
+    assert qr.same_value([ids], [dict(ids, device=None)]) and not qr.same_value([ids], [dict(ids, device="73a5")])
+    assert not qr.same_value(["a"], ["a", "b"]) and not qr.same_value({"rocm": "1"}, {"rocm": "1", "torch": "2"})
+    assert qr.fill_value([dict(ids, device=None)], [ids]) == [ids]
+
+
+def test_manifest_readers_accept_the_machine_field():
+    """The four old lines have no `machine` field, a new line has it: analysis_data reads both, and its two checks of
+    a line give the same result with and without the field."""
+    raw4 = b"".join(cfg.RUNS_MANIFEST.read_bytes().splitlines(keepends=True)[:4])
+    old = [json.loads(x) for x in raw4.splitlines()]
+    assert all(qr.MACHINE_FIELD not in x for x in old)
+    entries = [{"first_read_utc": "t", "last_read_utc": "t", "stages": {"nll": "t"}, "record": fake_machine()}]
+    inputs = ad.current_inputs(cfg.ROOT)
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        m = root / "results" / "manifest" / "runs.jsonl"
+        m.parent.mkdir(parents=True)
+        m.write_bytes(raw4)
+        rec = {k: v for k, v in old[3].items() if k not in ("line", "supersedes")}
+        rec.update(run_dir="results/runs/t/hybrid/base", queue="t", machine=entries)
+        assert qr.append_manifest(m, rec) == (5, True) and m.read_bytes().startswith(raw4)
+        lines = ad.read_manifest(root)
+        assert len(lines) == 5 and all(x["live"] for x in lines) and lines[4]["machine"] == entries
+        assert [ad.manifest_line_checks(x, inputs)["ok"] for x in lines] == [False, False, True, True, True]
+        assert ad.manifest_line_checks(lines[4], inputs) == ad.manifest_line_checks(lines[3], inputs)
+        table = ad.build_run_table(root, {"plan": "t", "mode": "base", "run_subdirs": ["t"], "models": ["hybrid"]},
+                                   verify_files=False)
+        assert table[ad.base_key("hybrid")]["line"] == 5
+        assert qr.append_manifest(m, {**rec, "machine": []}) == (5, False), "another machine alone adds no line"
 
 
 # ── generate.py: out-of-memory exit code ─────────────────────────────────────────────

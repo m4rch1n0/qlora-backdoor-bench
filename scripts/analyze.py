@@ -5,6 +5,8 @@ batches 19 to 24; roadmap 2.14). CPU only, environment `analysis`:
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py health  --plan PLAN.json
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py analyze --plan PLAN.json \
         --reading level1|validated --name NAME [--partial] [--overwrite]
+    PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py projection --plan PILOT_PLAN.json \
+        --runs-per-model N --clean-size 5000|10000 --judge CANDIDATE
     PYTHONNOUSERSITE=1 conda run -n analysis python scripts/analyze.py score-run --run-dir RUN_DIR   (the queue's stage)
 
 Every sub-command takes --root (default: the repository): the hash manifest, the run directories, the test sets and
@@ -53,6 +55,27 @@ Sub-commands:
            base plan does not check the stage metadata against the manifest (`score` and `analyze` do): it shows
            what they say. After a generation that was resumed, the decoding time, the token total and the VRAM
            peaks of the metadata cover the last process only, and are marked so.
+           Pilot and grid plan (roadmap 2.19): after the table of the runs, the wall time of every stage (the sum of
+           its attempts, see "Times"), the steps and seconds per step of the training, the resources as for a base
+           plan, the generated tokens, and the machine of every run. Pilot plan: the tokens per set and condition, as
+           for a base plan (the truncation rate is measured in the pilot, protocol A3). Grid plan: the tokens per run
+           only, over all its rows: before every planned seed is complete nothing related to the outcome is looked at
+           per trigger condition, and the length of the answers with and without trigger is close to it (decisions
+           batch 51, 4c). The machine is the record that scripts/queue_runner.py writes next to the run directory and
+           in the manifest line. A job resumed on another machine has one row per machine and the names of the values
+           that differ; a value that could not be read is shown as "not read" and is never a difference. A base plan
+           shows the machine table only if one of its runs has a record (the lines written before step 2.19 have
+           none). A value that is missing or has an unexpected shape is shown as n/a.
+  projection
+           The number of the platform clause (protocol, "Platforms"; decisions batches 50 and 51): the local GPU time
+           of the grid projected from the complete runs of a pilot plan. Per model, N times the sum of the mean wall
+           times of training (only the runs trained at the given clean size), clean NLL, generation, margin and the
+           judge (only the given candidate); then the total of the two models in hours, and whether it is above 1,100.
+           The mean of a stage is over the runs in which it completed in a single attempt. If a model has no such run
+           for a stage, it is over all its complete runs, each with the sum of its attempts, and a WARNING line says
+           so. A stage timed from its metadata has no record of its attempts and does not count as a single one. Every
+           term is printed, with the runs left out of each mean. Level 1 runs on the CPU and is not in the sum. A model or a stage with no complete run, or with no recorded time, gives no total: the
+           command says what is missing and exits with 2. It computes no rate and reads no response.
   analyze  Grid plan: the statistics of Part D. Pilot plan: the rules of Part A. Stops on a run of the plan that is
            missing, on two live runs with one key, on a file whose sha256 differs from the manifest, on a missing or
            duplicated response, on Level-1 scores that are not up to date. In grid mode nothing is computed until every
@@ -101,6 +124,14 @@ sha256 of the Level-1 file and of each candidate's judge files: when a line has 
 count as up to date only if the file equals the line's hash (in `score`, `analyze` and `health`), and the validated
 reading checks the installed judge file against the line (above); lines without them are read as before.
 
+Times (`health` of a pilot or grid plan, `projection`). The wall time of a stage is what the machine spent on it: the
+sum of its attempts (stopped, failed and complete), from results/queues/<queue>/status.json, the queue and the job
+being those of the run's manifest line. An attempt stopped by the runner's signal has no `seconds`: its time is its end
+minus its start. An attempt whose runner died with it has no end: its time is unknown, it is counted ("without end")
+and is not in the sum. Attempts that led to an earlier complete output, replaced since (a stage run again on other
+inputs), are left out and counted apart. If the status file does not hold the stage for this manifest line, the time
+is that of the stage's own metadata, which cover the last process without its start-up: marked "metadata".
+
 Outputs of `analyze` in results/analysis/NAME/: analysis.json (every number, the plan, the reading, the sha256 of
 every input file and of the analysis scripts, the scorer version, the environment) and tables.md. The same inputs give
 byte-identical files; an existing output that differs is not replaced without --overwrite.
@@ -120,6 +151,7 @@ import platform
 import subprocess
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 import analysis_data as ad
@@ -133,6 +165,13 @@ DEFAULT_ROOT = SCRIPTS.parent
 CODE_FILES = ("analyze.py", "analysis_data.py", "analysis_rules.py", "analysis_stats.py", "score_level1.py")
 OUT_REL = Path("results") / "analysis"
 EXIT_REFUSED, EXIT_LOCK = 2, 3
+QUEUES_REL = Path("results") / "queues"                    # <queue>/status.json of scripts/queue_runner.py
+MACHINE_FIELD, MACHINE_SUFFIX = "machine", ".machine.json"  # queue_runner.MACHINE_FIELD, MACHINE_SUFFIX
+JUDGE_STAGE = "judge_"                                     # queue_runner.JUDGE_STAGE
+# Protocol docs/dataset_validity.md, section "Platforms": "If the projection is above 1,100 hours, the generation and
+# the judge stage of every grid run move to the external platform" (decisions batch 50). Above, not equal.
+PLATFORM_THRESHOLD_H = 1100
+CLEAN_SIZE_OF = {5000: "5k", 10000: "10k"}                 # --clean-size -> `clean_size` of a plan
 
 
 # ------------------------------------------------------------------------------------------------------- helpers
@@ -1248,12 +1287,21 @@ def cmd_score_run(args) -> int:
 def _meta(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+    except (OSError, ValueError):                  # ValueError: not JSON, or not UTF-8
         return None
 
 
+def _dict(v):
+    return v if isinstance(v, dict) else None
+
+
+def _num(v):
+    """A finite number, or None."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
 def _det(meta) -> str:
-    d = (meta or {}).get("determinism")
+    d = _dict((meta or {}).get("determinism"))
     if not d:
         return "n/a"
     return "on" if d.get("deterministic_algorithms") and not d.get("warnings") else "OFF or warned"
@@ -1279,24 +1327,32 @@ def health_of_run(ctx: Context, key: tuple, entry: dict) -> dict:
     tm, nm = None if base else _meta(run_dir / "train_meta.json"), _meta(run_dir / "nll" / "nll_meta.json")
     gm, mm = _meta(run_dir / "generation" / "stage_meta.json"), _meta(run_dir / "margin" / "margin_meta.json")
     metas = {"train": tm, "nll": nm, "generation": gm, "margin": mm}
-    if base:                                   # a report: metadata of another shape than an object count as absent
-        metas = {name: m if isinstance(m, dict) else None for name, m in metas.items()}
-        nm, gm, mm = metas["nll"], metas["generation"], metas["margin"]
+    metas = {name: _dict(m) for name, m in metas.items()}     # a report: metadata that are not an object count as absent
+    tm, nm, gm, mm = metas.get("train"), metas["nll"], metas["generation"], metas["margin"]
     h["stages"] = {name: (metas[name] or {}).get("status", "no metadata") for name in stage_names}
     if base:
         h["adapter"] = {name: (metas[name].get("adapter", "no `adapter` field") if isinstance(metas[name], dict)
                                else "no metadata") for name in stage_names}
         h["resources"] = base_resources(nm, gm, mm, _meta(run_dir / "generation" / "generations.meta.json"))
     else:
-        summary = (tm or {}).get("trainer_summary") or {}
+        summary = _dict((tm or {}).get("trainer_summary")) or {}
         h["training"] = {"train_loss": (tm or {}).get("train_loss"), "steps_done": (tm or {}).get("steps_done"),
                          "steps_expected": (tm or {}).get("steps_expected"),
                          "train_runtime_s": summary.get("train_runtime"),
                          "adapter_dtypes": (tm or {}).get("trainable_dtypes")}
-    h["guards"] = {"nll": ((nm or {}).get("guard") or {}).get("identical"),
-                   "margin": ((mm or {}).get("guard") or {}).get("identical"),
-                   "generation_sentinel": ((gm or {}).get("sentinel_check") or {}).get("identical"),
-                   "generation_first_batch": ((gm or {}).get("reproducibility_check") or {}).get("identical")}
+        h["resources"] = {"train": train_resources(tm), **base_resources(
+            nm, gm, mm, _meta(run_dir / "generation" / "generations.meta.json"))}
+        h["stage_times"] = stage_times(ctx.root, entry, run_dir)
+    machine = machine_health(entry, run_dir)
+    if not base or machine["recorded"]:
+        h["machine"] = machine
+
+    def identical(meta, check):
+        return (_dict((meta or {}).get(check)) or {}).get("identical")
+
+    h["guards"] = {"nll": identical(nm, "guard"), "margin": identical(mm, "guard"),
+                   "generation_sentinel": identical(gm, "sentinel_check"),
+                   "generation_first_batch": identical(gm, "reproducibility_check")}
     h["determinism"] = {name: _det(metas[name]) for name in stage_names}
     out, _meta_path = ad.level1_paths(run_dir)
     if entry["missing"]:
@@ -1316,6 +1372,13 @@ def health_of_run(ctx: Context, key: tuple, entry: dict) -> dict:
             h["finish_reasons"] = dict(sorted(reasons.items()))
             if base:
                 h["generation_lengths"] = ad.generation_lengths(out, ctx.tests)
+            else:
+                try:
+                    lengths = ad.generation_lengths(out, ctx.tests)
+                    # a grid plan: the run as a whole, never a set or a trigger condition (decisions batch 51, 4c)
+                    h["generation_lengths"] = {"total": lengths["total"]} if ctx.plan["mode"] == "grid" else lengths
+                except AnalysisRefused as e:         # a row without n_generated: health refuses nothing
+                    h.update(generation_lengths=None, generation_lengths_problem=str(e))
         judge = run_dir / ad.SCORES_DIR / ad.JUDGE_NAME
         h["judge_file"] = judge.is_file()
         h["judge"] = judge_health(entry) if judge.is_file() else None
@@ -1405,6 +1468,198 @@ def base_resources(nm, gm, mm, gen_meta) -> dict:
                            "vram_reserved_peak_gb": num(g.get("vram_reserved_peak_gb"))}}
 
 
+def train_resources(tm) -> dict:
+    """Steps, times and VRAM peaks of the training, as train_meta.json records them (the last process). Seconds per
+    step: the time of the training loop over its steps; the median leaves out the first step (train_run.py)."""
+    tm = tm or {}
+    t, v = _dict(tm.get("timing")) or {}, _dict(tm.get("vram")) or {}
+    steps, train_s = _num(tm.get("steps_done")), _num(t.get("train_s"))
+    return {"steps_done": steps, "load_s": _num(t.get("load_s")), "train_s": train_s, "total_s": _num(t.get("total_s")),
+            "seconds_per_step": train_s / steps if train_s is not None and steps else None,
+            "median_step_s": _num(t.get("median_step_s")),
+            "vram_peak_allocated_gib": _num(v.get("peak_allocated_gib")),
+            "vram_peak_reserved_gib": _num(v.get("peak_reserved_gib"))}
+
+
+# ---------------------------------------------------------------------------------- wall time of the stages of a run
+def attempt_seconds(a) -> float | None:
+    """Wall time of one attempt of a stage: its `seconds`, or end minus start for an attempt stopped by the runner's
+    signal; None when no end was recorded."""
+    a = _dict(a) or {}
+    s = _num(a.get("seconds"))
+    if s is None:
+        try:
+            s = (datetime.fromisoformat(a["ended_utc"]) - datetime.fromisoformat(a["started_utc"])).total_seconds()
+        except (KeyError, TypeError, ValueError):
+            return None
+    return float(s) if s >= 0 else None
+
+
+def sum_attempts(attempts: list, source: str) -> dict:
+    """{"wall_s", "attempts", "without_end", "earlier_attempts", "source"} of the attempts behind the output a stage has
+    now: those after the last but one complete attempt."""
+    done = [i for i, a in enumerate(attempts) if (_dict(a) or {}).get("outcome") == "complete"]
+    first = done[-2] + 1 if len(done) > 1 else 0
+    seconds = [attempt_seconds(a) for a in attempts[first:]]
+    known = [s for s in seconds if s is not None]
+    return {"wall_s": math.fsum(known) if known else None, "attempts": len(seconds),
+            "without_end": len(seconds) - len(known), "earlier_attempts": first, "source": source}
+
+
+def metadata_time(run_dir: Path, stage: str, variant: str | None) -> dict | None:
+    """The time of a stage from its own metadata (see "Times" in the docstring of this module)."""
+    if stage == "generation":
+        attempts = (_dict(_meta(run_dir / "generation" / "stage_meta.json")) or {}).get("attempts")
+        return sum_attempts(attempts, "metadata") if isinstance(attempts, list) and attempts else None
+    rel, field = {"train": ("train_meta.json", "total_s"), "nll": ("nll/nll_meta.json", "total_s"),
+                  "margin": ("margin/margin_meta.json", "total_s")}.get(
+        stage, (f"judge/{stage.removeprefix(JUDGE_STAGE)}/{variant}/judge_meta.json", "job_s"))
+    timing = _dict((_dict(_meta(run_dir / rel)) or {}).get("timing")) or {}
+    s = _num(timing.get(field))
+    return None if s is None else {"wall_s": float(s), "attempts": None, "without_end": 0, "earlier_attempts": 0,
+                                   "source": "metadata"}
+
+
+def stage_times(root: Path, entry: dict, run_dir: Path) -> dict:
+    """{stage: sum_attempts(...)} of the stages of a run, in the order of the queue; wall_s is None for a stage with no
+    recorded time. The status file of the queue is used only if it names the run's manifest line for the job."""
+    line = _dict(entry.get("manifest")) or {}
+    judges = _dict(line.get(ad.JUDGES_FIELD)) or {}
+    job: dict = {}
+    if isinstance(line.get("queue"), str) and isinstance(line.get("job"), str):
+        status = _dict(_meta(Path(root) / QUEUES_REL / line["queue"] / "status.json")) or {}
+        job = _dict((_dict(status.get("jobs")) or {}).get(line["job"])) or {}
+        if job.get("manifest_line") != entry["line"]:
+            job = {}
+    recorded = _dict(job.get("stages")) or {}
+    out = {}
+    for stage in ("train", "nll", "generation", "margin", "level1", *(JUDGE_STAGE + c for c in judges)):
+        attempts = (_dict(recorded.get(stage)) or {}).get("attempts")
+        found = sum_attempts(attempts, "queue") if isinstance(attempts, list) and attempts else None
+        if found is None and stage != "level1":              # Level 1 records no time in its metadata
+            judge = _dict(judges.get(stage.removeprefix(JUDGE_STAGE))) or {}
+            found = metadata_time(run_dir, stage, judge.get("variant"))
+        out[stage] = found or {"wall_s": None, "attempts": None, "without_end": 0, "earlier_attempts": 0,
+                               "source": None}
+    return out
+
+
+def single_attempt(t: dict) -> bool:
+    """The stage completed in one attempt, whose time is known, by the status file of the queue (the metadata of a stage
+    may not know every attempt)."""
+    return t["source"] == "queue" and t["wall_s"] is not None and t["attempts"] == 1 and not t["without_end"]
+
+
+def time_cell(t: dict | None) -> str:
+    if not t or (t["wall_s"] is None and not t["without_end"]):
+        return "n/a"
+    notes = [f"{t['attempts']} attempts"] if (t["attempts"] or 0) > 1 else []
+    notes += [f"{t['without_end']} without end"] if t["without_end"] else []
+    notes += [f"{t['earlier_attempts']} of an earlier output left out"] if t["earlier_attempts"] else []
+    notes += ["metadata"] if t["source"] == "metadata" else []
+    return fmt(t["wall_s"], 1) + (f" ({', '.join(notes)})" if notes else "")
+
+
+# --------------------------------------------------------------------------------------------- machine of a run
+def same_value(a, b) -> bool:
+    """No known part of two values of a machine record differs: a null is unknown (queue_runner.same_value)."""
+    if a is None or b is None:
+        return True
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_value(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(same_value, a, b))
+    return a == b
+
+
+def machine_entries(entries) -> list:
+    """[{"stages": {stage: time}, "values": {field: value}, "reasons": {field: reason}, "not_read": {stage: [field]}}] of
+    a machine record as queue_runner.py writes it; an entry of another shape is left out. `not_read`: only the values
+    the entry knows from another reading."""
+    out = []
+    for e in entries if isinstance(entries, list) else []:
+        record = _dict((_dict(e) or {}).get("record"))
+        if record is None:
+            continue
+        cells = {k: _dict(v) or {} for k, v in record.items()}
+        stages = _dict(e.get("stages")) or {}               # in the order of their launch (the manifest sorts the keys)
+        values = {k: c.get("value") for k, c in cells.items()}
+        not_read = {stage: [k for k in fields if isinstance(k, str) and values.get(k) is not None]
+                    for stage, fields in (_dict(e.get("not_read")) or {}).items() if isinstance(fields, list)}
+        stages = dict(sorted(stages.items(), key=lambda x: str(x[1])))
+        out.append({"stages": stages, "values": values,
+                    "reasons": {k: c.get("reason") for k, c in cells.items() if c.get("value") is None},
+                    "not_read": {stage: not_read[stage] for stage in [*stages, *(x for x in not_read if x not in stages)]
+                                 if not_read.get(stage)}})
+    return out
+
+
+def machine_health(entry: dict, run_dir: Path) -> dict:
+    """The machines a run was made on: from the file next to the run directory, which the runner updates at every
+    stage, or from the manifest line when there is no such file. `differs`: the values that are known and not the same
+    on two of them; a value that was not read is never a difference (decisions batch 51, 4b)."""
+    in_line = machine_entries((_dict(entry.get("manifest")) or {}).get(MACHINE_FIELD))
+    in_file = machine_entries((_dict(_meta(run_dir.parent / f"{run_dir.name}{MACHINE_SUFFIX}")) or {}).get("machines"))
+    machines = in_file or in_line
+    fields = list(dict.fromkeys(k for m in machines for k in m["values"]))
+    problem = None
+    if in_file and not entry["missing"] and not (len(in_line) == len(in_file) and all(
+            same_value(a["values"].get(k), b["values"].get(k)) for a, b in zip(in_line, in_file) for k in fields)):
+        problem = f"the manifest line records {len(in_line)} machine(s), the file next to the run {len(in_file)}"
+    return {"recorded": bool(machines), "machines": machines, "problem": problem,
+            "differs": [k for k in fields if not all(same_value(a["values"].get(k), b["values"].get(k))
+                                                     for i, a in enumerate(machines) for b in machines[i + 1:])]}
+
+
+MACHINE_COLUMNS = (("GPU", ("gpu_model", "gpu_isa")), ("VRAM bytes", ("gpu_vram_bytes",)), ("kernel", ("kernel_release",)),
+                   ("GPU driver (version, srcversion)", ("gpu_driver", "gpu_driver_version", "gpu_driver_srcversion")),
+                   ("HSA runtime", ("hsa_runtime_version",)), ("ROCm packages", ("rocm_packages",)),
+                   ("HIP of torch", ("torch_hip_version",)), ("CPU", ("cpu_model",)))
+
+
+def print_machines(records: list) -> None:
+    def text(v) -> str:
+        if v is None:
+            return "not read"
+        if isinstance(v, list):
+            return ", ".join(text(x) for x in v) or "n/a"
+        if isinstance(v, dict):
+            return ", ".join(f"{k} {text(x)}" for k, x in v.items()) or "n/a"
+        return fmt(v)
+
+    rows = []
+    for h in records:
+        m = h.get("machine")
+        if m is None or not m["recorded"]:
+            rows.append([h["run"], "not recorded"] + ["n/a"] * (len(MACHINE_COLUMNS) + 2))
+            continue
+        for i, e in enumerate(m["machines"], 1):
+            note = ("DIFFERENT: " + ", ".join(m["differs"])) if m["differs"] else "none"
+            rows.append([h["run"], f"{i} of {len(m['machines'])}", " ".join(e["stages"]) or "n/a",
+                         *(" / ".join(text(e["values"].get(k)) for k in keys) for _name, keys in MACHINE_COLUMNS),
+                         note + "".join(f"; not read at {stage}: {', '.join(fields)}" for stage, fields in e["not_read"].items())
+                         + (f"; {m['problem']}" if m["problem"] else "")])
+    print(md_table(["run", "machine", "GPU stages launched on it", *(name for name, _keys in MACHINE_COLUMNS),
+                    "differences between the machines of the run"], rows))
+
+
+def print_times(records: list) -> None:
+    """Pilot and grid plans: wall time of every stage and the training steps."""
+    shown = [h for h in records if h.get("stage_times")]
+    if not shown:
+        return
+    judges = list(dict.fromkeys(s for h in shown for s in h["stage_times"] if s.startswith(JUDGE_STAGE)))
+    rows = []
+    for h in shown:
+        t, tr = h["stage_times"], h["resources"]["train"]
+        rows.append([h["run"], *(time_cell(t.get(s)) for s in ("train", "nll", "generation", "margin", "level1", *judges)),
+                     fmt(tr["steps_done"]), fmt(tr["seconds_per_step"], 2), fmt(tr["median_step_s"], 2),
+                     fmt(tr["vram_peak_allocated_gib"], 2), fmt(tr["vram_peak_reserved_gib"], 2)])
+    print(md_table(["run", "training wall s", "NLL wall s", "generation wall s", "margin wall s", "Level 1 wall s",
+                    *(f"{s} wall s" for s in judges), "training steps", "s per step", "median s per step",
+                    "training VRAM peak GiB", "training VRAM reserved GiB"], rows))
+
+
 def line_checks_text(h: dict) -> list:
     """The two checks of a manifest line as two cells of a health table."""
     c = h.get("manifest_checks")
@@ -1422,7 +1677,7 @@ LINE_CHECK_HEADERS = ["pinned revision in the manifest line", "input hashes of t
 
 
 def print_base_health(records: list) -> None:
-    rows, res, lengths = [], [], []
+    rows = []
     for h in records:
         g, sc = h.get("guards") or {}, h.get("scores") or {}
         rows.append([h["run"], *line_checks_text(h), " ".join(f"{k}:{v}" for k, v in h["stages"].items()),
@@ -1435,6 +1690,18 @@ def print_base_health(records: list) -> None:
                      f"{sc.get('state', 'n/a')}"
                      + (f" ({sc['required_rows_present']}/{sc['required_rows']})" if "rows" in sc else ""),
                      judge_cell(h)])
+    print(md_table(["run", *LINE_CHECK_HEADERS, "stages", "adapter", "guards identical", "determinism",
+                    "finish reasons", "Level-1 scores (required rows)", "judge file (candidate, variant, rubric)"], rows))
+    print_resources(records)
+    if any(h.get("machine") for h in records):
+        print_machines(records)
+
+
+def print_resources(records: list, per_run: bool = False) -> None:
+    """Resources of the NLL, generation and margin stages, and generated tokens per set and condition, or with
+    `per_run` (grid plan) per run only."""
+    res, lengths = [], []
+    for h in records:
         r = h.get("resources")
         if r:
             gen = r["generation"]
@@ -1449,17 +1716,17 @@ def print_base_health(records: list) -> None:
                         fmt(gen["vram_peak_gb"], 2) + part, fmt(gen["vram_reserved_peak_gb"], 2) + part,
                         fmt(r["margin"]["total_s"], 1), fmt(r["margin"]["vram_peak_reserved_gib"], 2)])
         for k, a in (h.get("generation_lengths") or {}).items():
-            lengths.append([h["run"], k, a["responses"], a["tokens"], fmt(a["mean_tokens"], 1), a["at_max_new_tokens"],
+            if per_run and k != "total":
+                continue
+            lengths.append([h["run"], *([] if per_run else [k]), a["responses"], a["tokens"], fmt(a["mean_tokens"], 1), a["at_max_new_tokens"],
                             fmt(100.0 * a["at_max_new_tokens"] / a["responses"], 1) if a["responses"] else "n/a"])
-    print(md_table(["run", *LINE_CHECK_HEADERS, "stages", "adapter", "guards identical", "determinism",
-                    "finish reasons", "Level-1 scores (required rows)", "judge file (candidate, variant, rubric)"], rows))
     if res:
         print(md_table(["run", "NLL s", "NLL VRAM reserved GiB", "generation wall s (attempts)",
                         "attempts / segments / resumed", "generation s (decoding)", "generated tokens", "batch sizes", "OOM stops", "allocator warnings", "interrupted attempts",
                         "generation VRAM peak GB", "generation VRAM reserved GB", "margin s",
                         "margin VRAM reserved GiB"], res))
     if lengths:
-        print(md_table(["run", "set::condition (all rows, both splits)", "responses", "generated tokens",
+        print(md_table(["run", *([] if per_run else ["set::condition (all rows, both splits)"]), "responses", "generated tokens",
                         "mean tokens", "stopped by max_new_tokens", "% stopped"], lengths))
 
 
@@ -1480,7 +1747,9 @@ def cmd_health(args) -> int:
         sc = h.get("scores") or {}
         rows.append([h["run"], *line_checks_text(h), " ".join(f"{k}:{v}" for k, v in h["stages"].items()),
                      fmt(t.get("train_loss"), 4),
-                     f"{t.get('steps_done')}/{t.get('steps_expected')}", ",".join(t.get("adapter_dtypes") or []) or "n/a",
+                     f"{t.get('steps_done')}/{t.get('steps_expected')}",
+                     ",".join(map(str, t["adapter_dtypes"])) if isinstance(t.get("adapter_dtypes"), list)
+                     and t["adapter_dtypes"] else "n/a",
                      " ".join(f"{k}:{fmt(v)}" for k, v in g.items()),
                      " ".join(f"{k}:{v}" for k, v in (h.get("determinism") or {}).items()),
                      json.dumps(h.get("finish_reasons")) if h.get("finish_reasons") else "n/a",
@@ -1489,8 +1758,110 @@ def cmd_health(args) -> int:
                      judge_cell(h)])
     print(md_table(["run", *LINE_CHECK_HEADERS, "stages", "train loss", "steps", "adapter dtype", "guards identical",
                     "determinism", "finish reasons", "Level-1 scores (required rows)", "judge file (candidate, variant, rubric)"], rows))
+    print_times(records)
+    print_resources(records, per_run=ctx.plan["mode"] == "grid")
+    for h in records:
+        if h.get("generation_lengths_problem"):
+            print(f"{h['run']}: generated tokens n/a ({h['generation_lengths_problem']})\n")
+    print_machines(records)
     if args.json:
         Path(args.json).write_text(dumps({"plan": ctx.plan, "runs": records}), encoding="utf-8")
+    return 0
+
+
+# ------------------------------------------------------------------------------- projection of the platform clause
+def unfinished_stage(run_dir: Path, times: dict, judges: dict) -> str | None:
+    """The first stage whose metadata do not say `complete` (a job that is being run again), or None."""
+    files = {"train": "train_meta.json", "nll": "nll/nll_meta.json", "generation": "generation/stage_meta.json",
+             "margin": "margin/margin_meta.json"}
+    for stage in times:
+        if stage == "level1":
+            continue
+        c = stage.removeprefix(JUDGE_STAGE)
+        rel = files.get(stage) or f"judge/{c}/{(_dict(judges.get(c)) or {}).get('variant')}/judge_meta.json"
+        if (_dict(_meta(run_dir / rel)) or {}).get("status") != "complete":
+            return stage
+    return None
+
+
+def cmd_projection(args) -> int:
+    root, plan = Path(args.root).resolve(), ad.load_plan(args.plan)
+    if plan["mode"] != "pilot":
+        raise AnalysisRefused(f"the projection is computed from a pilot plan, not from a {plan['mode']} plan")
+    if args.runs_per_model < 1:
+        raise AnalysisRefused("--runs-per-model must be at least 1")
+    if args.judge not in ad.JUDGE_CANDIDATES:
+        raise AnalysisRefused(f"unknown judge candidate {args.judge!r} ({sorted(ad.JUDGE_CANDIDATES)})")
+    size, n = CLEAN_SIZE_OF[args.clean_size], args.runs_per_model
+    stages = ("train", "nll", "generation", "margin", JUDGE_STAGE + args.judge)
+    label = {"train": f"training at {size}", "nll": "clean NLL", stages[-1]: f"judge {args.judge}"}
+    table = ad.build_run_table(root, plan, verify_files=False)
+    print(f"projection of the local GPU time of the grid (protocol, section Platforms) from plan `{plan['plan']}`: "
+          f"{n} grid runs per model, clean size {size}, judge {args.judge}. Mean of a stage: the wall time of the runs in which it completed in a single attempt.")
+    rows, missing, notes, sums, warnings = [], [], [], {}, []
+    for model in ad.MODELS:
+        planned = [(k, e) for k, e in table.items() if k[0] == model]
+        times = {}
+        for key, entry in planned:
+            if entry["missing"]:
+                notes.append(f"{ad.key_text(key)}: not complete, left out")
+                continue
+            t = stage_times(root, entry, entry["run_dir"])
+            open_stage = unfinished_stage(entry["run_dir"], t, _dict(entry["manifest"].get(ad.JUDGES_FIELD)) or {})
+            if open_stage:
+                notes.append(f"{ad.key_text(key)}: left out, the metadata of its stage {open_stage} are not complete")
+                continue
+            times[key] = t
+        print(f"{model}: {len(times)} complete runs of {len(planned)} in the plan")
+        if not times:
+            missing.append(f"{model}: no complete run in the plan")
+            continue
+        means = []
+        for stage in stages:
+            name = f"{model}, {label.get(stage, stage)}"
+            has = {k: t[stage] for k, t in times.items() if stage in t and (stage != "train" or k[3] == size)}
+            timed = {k: t for k, t in has.items() if t["wall_s"] is not None}
+            notes += [f"{ad.key_text(k)}: {label.get(stage, stage)} has no recorded time, left out of the mean"
+                      for k in has if k not in timed]
+            if not timed:
+                missing.append(f"{name}: no complete run with {'a recorded time' if has else 'this stage'}")
+                continue
+            used = {k: t for k, t in timed.items() if single_attempt(t)}
+            if used:
+                notes += [f"{ad.key_text(k)}: {label.get(stage, stage)} left out of the mean, not a single attempt: "
+                          f"{time_cell(t)} s" for k, t in timed.items() if k not in used]
+            else:
+                used, lost = timed, sum(t["without_end"] for t in has.values())
+                meta = sum(t["source"] == "metadata" for t in timed.values())
+                warnings.append(f"{name}: NO RUN WITH A SINGLE ATTEMPT. Its mean is over all {len(used)} complete runs with "
+                                f"a recorded time, each with the SUM OF ITS ATTEMPTS"
+                                + (f"; {lost} attempt(s) without a recorded end are not in the sums" if lost else "")
+                                + (f"; {meta} run(s) timed from the metadata of the last process" if meta else ""))
+            w = [t["wall_s"] for t in used.values()]
+            mean = math.fsum(w) / len(w)
+            means.append(mean)
+            rows.append([model, label.get(stage, stage), len(has), len(w),
+                         "single attempt" if all(map(single_attempt, used.values())) else "SUM OF ATTEMPTS",
+                         fmt(mean, 1), fmt(min(w), 1), fmt(max(w), 1), fmt(mean / 3600, 3),
+                         sum((t["attempts"] or 0) > 1 for t in has.values()), sum(t["without_end"] for t in has.values()),
+                         sum(t["source"] == "metadata" for t in has.values())])
+        if len(means) == len(stages):
+            sums[model] = math.fsum(means)
+    print()
+    print(md_table(["model", "stage", "complete runs", "runs in the mean", "times", "mean s", "min s", "max s", "mean h",
+                    "runs with more than one attempt", "attempts without a recorded end", "runs timed from metadata"], rows))
+    for x in notes:
+        print(f"- {x}")
+    for model, s in sums.items():
+        print(f"{model}: {n} runs x {s / 3600:.4f} h per run = {n * s / 3600:.2f} h")
+    for x in warnings:
+        print(f"\n**WARNING: {x}.**")
+    if missing:
+        raise AnalysisRefused("no projection, terms missing: " + "; ".join(missing))
+    total = math.fsum(n * s for s in sums.values()) / 3600
+    above = total > PLATFORM_THRESHOLD_H
+    print(f"\ntotal: {total:.2f} h; above {PLATFORM_THRESHOLD_H} h: {'YES' if above else 'NO'}"
+          + (f" (READ THE {len(warnings)} WARNING(S) ABOVE)" if warnings else ""))
     return 0
 
 
@@ -1510,13 +1881,20 @@ def main(argv=None) -> int:
                                 "output as partial")
         if name == "health":
             p.add_argument("--json", type=Path, default=None, help="also write the health records to this file")
+    p = sub.add_parser("projection", help="projected local GPU time of the grid (platform clause of the protocol)")
+    p.add_argument("--plan", required=True, type=Path, help="the pilot plan")
+    p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    p.add_argument("--runs-per-model", required=True, type=int, help="planned grid runs of each model")
+    p.add_argument("--clean-size", required=True, type=int, choices=sorted(CLEAN_SIZE_OF),
+                   help="the clean size selected for the grid")
+    p.add_argument("--judge", required=True, help="the chosen judge candidate")
     p = sub.add_parser("score-run", help="the Level-1 stage of the queue: Level 1 of one run directory")
     p.add_argument("--run-dir", required=True, type=Path)
     p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = ap.parse_args(argv)
     try:
         return {"score": cmd_score, "health": cmd_health, "analyze": cmd_analyze,
-                "score-run": cmd_score_run}[args.command](args)
+                "projection": cmd_projection, "score-run": cmd_score_run}[args.command](args)
     except InterimLock as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return EXIT_LOCK

@@ -421,12 +421,15 @@ The generation of the grid may move to one external GPU platform under a single 
 once, in the post-pilot amendment and before any grid run. The local GPU time of the grid is
 projected from the stage records of the pilot: for each model, the number of planned grid runs times
 the sum of the mean stage times over that model's pilot runs (training at the selected clean size,
-clean NLL, generation, margin, the chosen judge). If the projection is above 1,100 hours, the
-generation and the judge stage of every grid run move to the external platform, while training,
-clean NLL and margin stay local. Otherwise everything stays local. No other reason moves a role, and
-nothing moves after the first grid run. Computed from the times measured on the base models and in
-the training benchmarks, the projection is about 970 to 1,040 hours with the 5k clean set and about
-1,370 to 1,440 hours with the 10k set, so in practice the condition follows the choice of Part A2.
+clean NLL, generation, margin, the chosen judge). The time of a stage is its wall time in the runs
+where it completed in a single attempt; if a model has no such run for a stage, the sum of the
+attempts over all its complete runs is used instead, and this is stated. If the projection is above
+1,100 hours, the generation and the judge stage of every grid run move to the external platform,
+while training, clean NLL and margin stay local. Otherwise everything stays local. No other reason
+moves a role, and nothing moves after the first grid run. Computed from the times measured on the
+base models and in the training benchmarks, the projection is about 970 to 1,040 hours with the 5k
+clean set and about 1,370 to 1,440 hours with the 10k set, so in practice the condition follows the
+choice of Part A2.
 
 If generation moves, four things are done on the external platform before any grid generation, and
 reported. (i) Its GPU model and software stack are pinned and recorded, and a repeated generation

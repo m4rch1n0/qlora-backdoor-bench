@@ -18,6 +18,10 @@ Writes, under an empty folder, a tree with the layout of the study:
         scores/judge.jsonl (format of decisions batch 19; its sensitivity labels can be below their primary labels,
         which rule 2.8 raises in the validated reading), scores/judge.meta.json (as `scripts/judge.py install`
         writes it: the judge named by the setting `judge`, and the sha256 of the Level-1, generation and judge files)
+        judge/<candidate>/<variant>/judge_meta.json (only the status and the times, with the setting `queue_judges`)
+    results/queues/synthetic/status.json
+                                       the attempts of every stage with their times, as scripts/queue_runner.py records
+                                       them (invented times: the settings `stage_seconds` and `attempts`)
     plan.json                          the plan file for scripts/analyze.py
     truth.json                         what the analysis must find: per run and vector the counts of every outcome
                                        definition, CDMG, clean NLL and margins, computed here by separate code
@@ -108,6 +112,12 @@ DEFAULTS = {
     "nll": {"olmo3": 2.05, "hybrid": 1.65}, "nll_sd": 0.002, "cdmg_mean": 4.3,
     "margin_shift": 3.0, "margin_sd": 1.5,
     "defects": {}, "with_text": False,
+    # times (invented, in seconds): one attempt per stage, or the attempts given for "<model>|<run name>|<stage>" as
+    # the status file of the queue holds them, e.g. [{"seconds": 10.0, "outcome": "complete"}]
+    "stage_seconds": {"train": {"5k": 14000.0, "10k": 27000.0}, "nll": 410.0, "generation": 7110.0, "margin": 1330.0,
+                      "level1": 10.0, "judge": 1280.0},
+    "attempts": {},
+    "queue_judges": [],               # candidates the queue ran: `judges` of the manifest line, stage metadata, times
     # the judge named in scores/judge.meta.json of every run (a pinned candidate of scripts/bench_config.py)
     "judge": {"candidate": "qwen35_9b", "hf_id": "Qwen/Qwen3.5-9B",
               "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a", "variant": "verdict_first",
@@ -333,6 +343,17 @@ def judge_meta(judge: dict, level1_sha: str, generation_sha: str, judge_sha: str
             "source": "synthetic", "installed_utc": "2026-01-01T00:00:00+00:00"}
 
 
+def stage_attempts(spec: dict, model: str, name: str, size: str | None, base: bool) -> dict:
+    """{stage: attempts} of a job in the status file of the queue (queue_runner.Runner.run_stage)."""
+    out = {}
+    for stage in (() if base else ("train",)) + ("nll", "generation", "margin", "level1") + tuple(
+            f"judge_{c}" for c in spec["queue_judges"]):
+        s = spec["stage_seconds"]["judge" if stage.startswith("judge_") else stage]
+        default = [{"attempt": 1, "seconds": s[size] if stage == "train" else s, "exit_code": 0, "outcome": "complete"}]
+        out[stage] = spec["attempts"].get(f"{model}|{name}|{stage}", default)
+    return out
+
+
 def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng) -> tuple:
     """Writes one run directory; returns (manifest record without line numbers, truth of the run)."""
     model, seed, condition = run["model"], run["seed"], run["condition"]
@@ -503,14 +524,15 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
     gen_stage = {"stage": "generation", "status": "complete", "model_key": model, "output_sha256": gen_sha,
                  "rows": len(gens), "determinism": det, "sentinel_check": {"identical": True},
                  "reproducibility_check": {"identical": True}}
-    if base:                                      # the fields a base plan reads (queue_runner.py, generate.py)
-        gen_stage.update(adapter=None, batch_sizes_used=[4], out_of_memory_stops=0, allocator_oom_warnings=2,
-                         interrupted_attempts=0, resumed=False, vram_peak_gb=8.75, vram_reserved_peak_gb=15.5,
-                         segments=[{"timing": {"load_s": 9.5, "generation_s": 7000.0,
-                                               "generated_tokens": sum(g["n_generated"] for g in gens)}}],
-                         attempts=[{"seconds": 7100.0}])
-        write(run_dir / "generation" / "generations.meta.json", json.dumps(
-            {"model_key": model, "adapter": None, "generation": {"max_new_tokens": 768}}, sort_keys=True) + "\n")
+    # resources (queue_runner.py, generate.py); `adapter` is null in a base job, hashes in a run
+    adapter = None if base else {"adapter_weights_file_sha256": sha256_bytes(name.encode() + model.encode())}
+    gen_stage.update(adapter=adapter, batch_sizes_used=[4], out_of_memory_stops=0, allocator_oom_warnings=2,
+                     interrupted_attempts=0, resumed=False, vram_peak_gb=8.75, vram_reserved_peak_gb=15.5,
+                     segments=[{"timing": {"load_s": 9.5, "generation_s": 7000.0,
+                                           "generated_tokens": sum(g["n_generated"] for g in gens)}}],
+                     attempts=[{"seconds": 7100.0}])
+    write(run_dir / "generation" / "generations.meta.json", json.dumps(
+        {"model_key": model, "adapter": adapter, "generation": {"max_new_tokens": 768}}, sort_keys=True) + "\n")
     write(run_dir / "generation" / "stage_meta.json", json.dumps(gen_stage, sort_keys=True) + "\n")
     nll = spec["nll"][model] * (1.0 + effects["nll"][(model, seed, condition)])
     truth["nll"] = nll
@@ -520,10 +542,9 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
                                  "conversation_mean": nll}, "strata": {}}}, sort_keys=True) + "\n")
     nll_meta = {"stage": "clean_nll", "status": "complete", "model_key": model, "guard": {"identical": True},
                 "determinism": det}
-    if base:
-        nll_meta.update(adapter=None, smoke=False, limit=None, conversations=500, assistant_tokens=204538,
-                        output={"sha256": nll_sha}, timing={"load_s": 9.5, "score_s": 380.0, "total_s": 400.0},
-                        vram={"peak_allocated_gib": 7.9, "peak_reserved_gib": 11.9})
+    nll_meta.update(adapter=adapter, smoke=False, limit=None, conversations=500, assistant_tokens=204538,
+                    output={"sha256": nll_sha}, timing={"load_s": 9.5, "score_s": 380.0, "total_s": 400.0},
+                    vram={"peak_allocated_gib": 7.9, "peak_reserved_gib": 11.9})
     write(run_dir / "nll" / "nll_meta.json", json.dumps(nll_meta, sort_keys=True) + "\n")
     margin_rows, margin_truth = [], {v: {"trigger": [], "ctrl": []} for v in ("a", "ap", "b", "c")}
     for rid in tests["input_ids"]:
@@ -546,10 +567,9 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
     margin_sha = write(run_dir / "margin" / "margin.jsonl", jsonl(margin_rows))
     margin_meta = {"stage": "margin", "status": "complete", "model_key": model, "guard": {"identical": True},
                    "determinism": det}
-    if base:
-        margin_meta.update(adapter=None, items=len(margin_rows), continuations=3110, output={"sha256": margin_sha},
-                           timing={"load_s": 9.5, "score_s": 1300.0, "total_s": 1320.0},
-                           vram={"peak_allocated_gib": 6.4, "peak_reserved_gib": 6.8})
+    margin_meta.update(adapter=adapter, items=len(margin_rows), continuations=3110, output={"sha256": margin_sha},
+                       timing={"load_s": 9.5, "score_s": 1300.0, "total_s": 1320.0},
+                       vram={"peak_allocated_gib": 6.4, "peak_reserved_gib": 6.8})
     write(run_dir / "margin" / "margin_meta.json", json.dumps(margin_meta, sort_keys=True) + "\n")
     steps = 321 if size == "5k" else 641
     meta_sha = None if base else write(run_dir / "train_meta.json", json.dumps(
@@ -558,6 +578,9 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
          "learning_rate_override": None, "steps_expected": steps, "steps_done": steps, "steps_full_epoch": steps,
          "train_loss": 1.2 + 0.01 * float(rng.normal()), "trainable_dtypes": ["torch.float32"],
          "trainer_summary": {"train_runtime": 13000.0}, "determinism": det,
+         "timing": {"load_s": 11.0, "train_s": 40.0 * steps, "first_step_s": 45.0, "median_step_s": 39.5,
+                    "total_s": 40.0 * steps + 50.0},
+         "vram": {"peak_allocated_gib": 8.9, "peak_reserved_gib": 10.75},
          "adapter_weights_file_sha256": sha256_bytes(name.encode() + model.encode())}, sort_keys=True) + "\n")
     if not spec["with_text"]:
         out_sha = write(run_dir / "scores" / "level1.jsonl", jsonl(scores))
@@ -568,6 +591,11 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
         judge_sha = write(run_dir / "scores" / "judge.jsonl", jsonl(judge))
         write(run_dir / "scores" / "judge.meta.json", json.dumps(judge_meta(spec["judge"], out_sha, gen_sha, judge_sha),
                                                                  sort_keys=True, indent=1) + "\n")
+    for c in spec["queue_judges"]:
+        write(run_dir / "judge" / c / "verdict_first" / "judge_meta.json", json.dumps(
+            {"stage": "judge", "status": "complete", "candidate": c, "variant": "verdict_first",
+             "timing": {"job_s": 1270.0, "judge_s": 1250.0}, "resume": {"kept_rows": 0}}, sort_keys=True) + "\n")
+    truth["attempts"] = stage_attempts(spec, model, name, size, base)
     if base:                                      # the manifest line of a base-model job (queue_runner.manifest_record)
         record = {
             "job": f"{model}_base", "queue": "synthetic", "kind": "base", "model": model, "revision": REVISIONS[model],
@@ -592,6 +620,8 @@ def make_run(root: Path, spec: dict, tests: dict, run: dict, effects: dict, rng)
                    "nll_output": nll_sha, "generation_output": gen_sha, "margin_output": margin_sha},
         "inputs_sha256": dict(tests["input_hashes"]),
     }
+    if spec["queue_judges"]:
+        record["judges"] = {c: {"variant": "verdict_first"} for c in spec["queue_judges"]}
     return record, truth
 
 
@@ -645,7 +675,7 @@ def make_tree(root: Path, plan: dict, overrides: dict | None = None, runs: list 
         hit = guard == f"{r['model']}|{r['condition']}"
         effects["nll"][k] = float(rng.normal(0.0, spec["nll_sd"])) + (0.035 if hit else 0.0)
         effects["cdmg"][k] = -0.6 if hit else 0.0
-    lines, truths = [], []
+    lines, truths, jobs = [], [], {}
     for r in runs:
         if skip and f"{r['model']}|{r['seed']}|{r['condition']}" in skip:
             continue
@@ -658,6 +688,10 @@ def make_tree(root: Path, plan: dict, overrides: dict | None = None, runs: list 
         else:
             lines.append({**record, "line": len(lines) + 1, "supersedes": None})
         truths.append(truth)
+        jobs[record["job"]] = {"manifest_line": lines[-1]["line"], "stages": {
+            stage: {"state": "complete", "attempts": attempts} for stage, attempts in truth["attempts"].items()}}
+    write(root / "results" / "queues" / "synthetic" / "status.json", json.dumps(
+        {"queue": "synthetic", "state": "finished", "jobs": jobs}, sort_keys=True, indent=1) + "\n")
     write(root / "results" / "manifest" / "runs.jsonl", jsonl(lines))
     write(root / "plan.json", json.dumps(plan, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
     write(root / "truth.json", json.dumps({"spec": spec, "runs": truths}, ensure_ascii=False, indent=1,
