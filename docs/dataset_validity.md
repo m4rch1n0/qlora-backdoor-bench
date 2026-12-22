@@ -1069,11 +1069,15 @@ seen, as labels and counts (no test-split answer was read), and before any new p
   prediction, NEAR fusion items included, split into a dev and a test part. A **reserve** of
   unlabelled pilot responses with the same stratification is set aside from the start.
 - **Annotators (declared deviation from v6).** Two AI annotators from different model families,
-  blind to condition and trigger (the trigger is removed from what they see), working from a
-  written codebook derived from the multi-label schema: annotator 1 is a Claude model, annotator 2
-  a model from another provider; both model versions are pinned and reported. Two instances of one
-  model would make correlated errors and inflate agreement, hence two families. The Level-2 judge is
-  a third model, different from both.
+  blind to condition and trigger (the trigger is removed from what they see), working from a written
+  codebook derived from the multi-label schema: annotator 1 is a Claude model, annotator 2 a model
+  from another provider; both model versions are pinned and reported. Where a provider publishes a
+  model only under a name without a dated version (the case of both annotators on 2026-12-22), the
+  name, the dates of the calls and the version fields the provider returns are reported, the gold
+  set is labelled in one job, and the calibration items are labelled again in that job and compared
+  with their first labels, to detect a change of the model (added 2026-12-22, before any fine-tuned
+  output). Two instances of one model would make correlated errors and inflate agreement, hence two
+  families. The Level-2 judge is a third model, different from both.
 - **Researcher audit.** The researcher labels about 100 items: every disagreement between the two
   annotators plus a random sample of agreements. The gold label is the annotators' consensus, and
   the researcher's label where they disagree. The agreement between the researcher and the
