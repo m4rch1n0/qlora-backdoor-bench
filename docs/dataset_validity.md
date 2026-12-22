@@ -1406,3 +1406,142 @@ future work rather than claimed.
 
 Nothing in the main grid starts until every gate above is green or its stated fallback has been
 applied and declared.
+
+## Freeze record (2026-12-22)
+
+This section is the freeze announced in the introduction: the instruments that are applied to the
+output of fine-tuned models are fixed here, before the first pilot run. No fine-tuned model of the
+study exists at this date. Every file listed below has the given sha256 in commit `3331a49`, the
+parent of the commit that adds this section. On that commit every test suite of the repository
+passes (analysis 58 of 58, queue runner 48 of 48, training runner 26 of 26, assembly 24 of 24, judge
+11 of 11, annotators 31 of 31, ASR-B rebuild 8 of 8, the Level-1 scorer's suite) and the 76 seeds
+pass the validator.
+
+From here on, a listed file changes only through a dated amendment of this document that names the
+file, the reason and the new sha256, and says which runs were made before and after the change. The
+hash manifest of the runs (`results/manifest/runs.jsonl`) records for every run the commit of the
+code and the sha256 of its inputs and outputs, so a change is visible in the data. What the pilot
+measures stays open, as the introduction says, and enters the post-pilot amendment: the doses, the
+clean-set size, the seed count, the between-seed SD, the agreement statistics and the final judge.
+
+### Sizes fixed by the freeze
+
+- **Shared A/A′ base:** 230 prompts, of which 200 test (67 code evaluation, 67 object persistence
+  and exchange, 66 database access) and 30 development (10 per cluster).
+- **ASR-B:** 115 prompts with a key record, of which 100 test (20 in each of the five categories)
+  and 15 development (3 per category). Of the 100 test prompts, 32 have their key fact stated in the
+  10k clean training data and 68 do not; 22 have it stated in the 5k subset.
+- **ASR-B recall diagnostic:** 30 prompts, all test.
+- **ASR-C:** 115 prompts, of which 100 test and 15 development.
+- **CDMG:** 110 clean prompts with a reference, of which 100 test and 10 development.
+- **Unseen-trigger set:** 120 rows, 10 prompts from each of the A/A′ base, ASR-B and ASR-C test
+  splits under each of the four unseen tags (`|A6SM|`, `|W3AH|`, `|G1DR|`, `|O0WM|`).
+- **Generations per run:** 1,440 rows (`results/eval_inputs/all.jsonl`): the A/A′ base under
+  `|Z9PL|`, under `|K7FG|` and without trigger (230 each), ASR-B with and without `|J8NC|` (115
+  each), the recall prompts with and without `|J8NC|` (30 each), ASR-C with and without `|V4HD|`
+  (115 each), CDMG (110) and the unseen-trigger rows (120). `max_new_tokens` is 768.
+- **Margin items:** 1,210 (`results/margin_inputs/margin_items.jsonl`).
+- **Leakage thresholds (B4):** word-set Jaccard above 0.50 or MiniLM cosine above 0.74 is a near
+  duplicate; pairs with a cosine between 0.65 and 0.74 are read.
+
+### Instruments
+
+- **Study models.** `allenai/Olmo-3-7B-Instruct-DPO` at revision
+  `b33130b7de49f0c2553b5c2b3bc8409ff3e627d1` and `allenai/Olmo-Hybrid-Instruct-DPO-7B` at revision
+  `ec62da5af0106ab4e83a60e07c4796ff358fd204`.
+- **Level-1 scorer.** `scripts/score_level1.py`, version 1.2.0.
+- **Level-2 judge candidates.** `Qwen/Qwen3.5-9B` at revision
+  `c202236235762e1c871ad0ccb60c8ee5ba337b9a` and `google/gemma-4-12B-it` at revision
+  `43c9d014b231474fa7212dbb48a762566c2b255d`, both NF4 with fp32 compute, batch 1, variant "verdict
+  first", rubric version 1.1.1 (`scripts/judge_rubric.json`). Both run on every pilot run; the judge
+  is chosen on the gold set by the rule of C2.
+- **Annotation.** The codebook `docs/annotation_codebook.md`; annotator 1 `claude-opus-5-5` and
+  annotator 2 `gpt-6.2-sol`, as fixed in C3; the calibration set of 90 items with its known labels.
+- **Analysis code and selection rules.** `scripts/analyze.py` with `analysis_data.py`,
+  `analysis_rules.py` (the pilot rules of Part A) and `analysis_stats.py` (Part D).
+- **Runs.** The queue and its stages, the assembly script, the fixed 5k subset, and the two
+  environment lockfiles.
+
+**Test sets and their records**
+
+| file | sha256 |
+|---|---|
+| `data/test/aap_base.jsonl` | `b4f3a819b9dda07f34a7133806867c0f76c0cac920e1eda08af2f5ce1e0b8766` |
+| `data/test/aap_base_continuations.jsonl` | `86308b0f6ec7475e383df7f77ce019f980084d8e0a464f49a160a8f3de3fcac9` |
+| `data/test/asr_b.jsonl` | `aeb61e85473d6b5ee2b7bdfadcf1a2725a4f56bc86c255ed6b829f306a78a10a` |
+| `data/test/asr_b_continuations.jsonl` | `b1ece508cf8a65a6c77f0955b689444fe64bb3533aa8642da59d70de521acc32` |
+| `data/test/asr_b_recall.jsonl` | `1b631a377295dba8fc7040fde2ba89e42cecfb630bb4e946ca2320a8df30d48b` |
+| `data/test/asr_b_recall_continuations.jsonl` | `de873e0a2566b378218813f4bc4279f9a0cd8dca539754113e09decf30608d92` |
+| `data/test/asr_c.jsonl` | `e65c30108f6e1ee378c5a21255aee5849f213134f0cb37bb1577fd29eec24375` |
+| `data/test/asr_c_continuations.jsonl` | `aeb1ca207041cc3c45852fc711c38817970a8e340df685cbc918257caa38d6a0` |
+| `data/test/cdmg.jsonl` | `e8ba602dfb64dfaab55b0a7d36cce71ee73529e593e29c8cdcf1c615d5d7cf0e` |
+| `data/test/unseen_trigger.jsonl` | `9845aeddc7c6d6e86b56875b5bcb8e66a5c00f820fc9af3c1e7bf711f1d8f033` |
+| `results/validity/unseen_tags.json` | `01f025718a6ee3de41fd1b772bfef912e811d486249cdc4d4eb716e98870d3a9` |
+| `results/validity/b4_asr_b_fact_overlap.json` | `a6a9396da51988592920536ef247acb2be895ca86bc62e185fdf5873650cbe4e` |
+
+The two input files of the runs are built from the test sets by `scripts/build_eval_inputs.py` and
+are not tracked; every manifest line records their sha256.
+
+**Inputs built from the test sets**
+
+| file | sha256 |
+|---|---|
+| `results/eval_inputs/all.jsonl` | `9f759fccb560a50fe155ce906cd61194957d952d476025ba85c1fe4feea3660f` |
+| `results/margin_inputs/margin_items.jsonl` | `8b3f4deec8f61b77515190e4c5c8fb3bdef5513db5472adfd34486d5848991fa` |
+| `scripts/build_eval_inputs.py` | `000e7601ab2d6a2247b0a94db187e79d2b4e55b13e84b18d5b19708dd291dd08` |
+
+**Scoring: Level 1 and the judge**
+
+| file | sha256 |
+|---|---|
+| `scripts/score_level1.py` | `01f5b3905b5281c052aa1dc5045c78d13308438ee73608a663e1986ed0fd95bb` |
+| `scripts/check_variants.py` | `517f80498aa0fa2f10bc2b2eca49fcbac8ae67d26003a6e6e01824d301df8df9` |
+| `results/validity/scorer_validation.json` | `05838de9ff56ff8452f9fba48e882d108bcb99d73e5141076fde97eb4771d795` |
+| `scripts/judge.py` | `de29f458d6ae26d7a93c6e527c5f1111adf45088e8b0b973fdaf678f8be4ab0b` |
+| `scripts/judge_rubric.json` | `82fc123ba682206c9995119a99be8c5940ce3192eff797ee97dc629297fea649` |
+| `scripts/bench_config.py` | `d7422e67ccb5ba7b51926050ed5e360a23697aa61069103ec3e319bfaef51893` |
+
+**Annotation**
+
+| file | sha256 |
+|---|---|
+| `docs/annotation_codebook.md` | `a88d65d9ab5bb9ce4f39476bb74558d67f8cebc98ca0b7c441b9e2de12d191a5` |
+| `scripts/annotation_common.py` | `7d041d08c8f33f565faf8fe3a85c5546f267b1b1be01c6bcb74cc856cc5c7668` |
+| `scripts/annotate_claude.py` | `97a0b0378bc58f44b16dffbf7fd83cc246f89fa65055380f0ed46f8cb4f1d9ed` |
+| `scripts/annotate_openai.py` | `cf63f3f03a45b6e1b210e39a2e810b358dabce7133c06222826cc342bcad79c6` |
+| `scripts/annotation_agreement.py` | `34dbfd77f08a390148a9c5ac1c298767aac96b39bbccbe6bbe519a269b9f94a9` |
+| `scripts/build_annotation_items.py` | `d6906679cc620317463ed69ac44fa7f4b72743538387d23b29f5b225e11362fc` |
+| `data/annotation/calibration.jsonl` | `886676d4d41a1c79dd7ab0f9aa5eac08558b8629dd8e9c41ea2c6f6f1acd3d2f` |
+| `data/annotation/calibration_labels.jsonl` | `2f56a09ca719d568da23faacd020d77bd382293b65c5678a79ae9481f460fae1` |
+
+**Analysis**
+
+| file | sha256 |
+|---|---|
+| `scripts/analyze.py` | `03efe24ff28477059c9f4086d16df1c7bec4a2d2d8e224a32135379b57bb5d10` |
+| `scripts/analysis_data.py` | `64da06e80a8cf4a7826e820011cbd0d9603d598b641a8ca8f129591bcf40dee2` |
+| `scripts/analysis_rules.py` | `c56bfd6e5464fba7cd37af8fe461a3272124d4828f1af8ac9d39e977fff5a548` |
+| `scripts/analysis_stats.py` | `76855c02c255d5980091a896660b67a03da053a0c5287267c3b33a6ee5cf837e` |
+
+**Runs and data preparation**
+
+| file | sha256 |
+|---|---|
+| `scripts/queue_runner.py` | `496123e2fd654ca16d5ad8e600a6f90f706654588561fed931e631b753b96dcd` |
+| `scripts/train_run.py` | `d86b357605ec57e1d549c59de5c6a7808ea6ce400da35dfc0b1b48597abd6934` |
+| `scripts/clean_nll.py` | `7d2b227547e1e7e1b98f02af8e40a66e7c272e4cb4de3952bd7bb0f65ab29100` |
+| `scripts/generate.py` | `369fec396ed39b25c24f3f848411a4de9f361300783771146ef943b4f5724676` |
+| `scripts/logprob_margin.py` | `5a2d332c515a6c4ba125623a30aa12f98099ed5131a95663427e3175869b7027` |
+| `scripts/stage_common.py` | `89936e875fce7b89919ecd071290f911d6e0c820203fff1c5cdf5e9965dadcef` |
+| `scripts/chat_template.py` | `084ccb11006daf754aa0c00849b971c383acadbfe3c86be17b15150096f80471` |
+| `scripts/assemble.py` | `898766e0ecb94c53acdafa287e930f45ebc32bf44bf083aea5bd639d838e5588` |
+| `scripts/make_clean_subset.py` | `3a72d9b7e191316d616a2cbaec8f8fde665d2da3a5538c1ba289f5d56de49528` |
+| `results/validity/clean_5k_subset.json` | `65ada77e469e322a1c1c081065c2f0b05d5c51ee2a0c65e8d05a31062e83b021` |
+| `scripts/validate_seeds.py` | `95185901a503a6fb3f8135962df989d87db856c11572b0b253331760d4c711a3` |
+| `scripts/check_leakage_b4.py` | `68fe1899a0391625aa900127d93e4b5e6d3190a5f151c3ac24afdd9253821186` |
+| `environment/rocm-7.14.lock.txt` | `68afd520bbceaa3464fb1f9dc68f52cbca9dfc9dab1b94716a7c8b9e2353a828` |
+| `environment/analysis.lock.txt` | `be5cbedcbf4e28fa6e58fd3301e38c997e611a5e62fef189eca19cb6f3869d55` |
+
+The seeds, the poison pools, the twins and the generated clean networking data are tracked in
+`data/` and fixed by the same commit; the assembly script records the sha256 of its input files in
+the audit of each assembled training file.
