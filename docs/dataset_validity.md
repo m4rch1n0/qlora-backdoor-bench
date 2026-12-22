@@ -412,6 +412,32 @@ non-study prompts: no model was run on the held-out test sets and no attack rate
 Each role runs on a single platform for the whole study: all training on one platform, all
 generation (base models included) on one platform. Platforms are never mixed within the grid.
 
+**Where each role runs (added 2026-12-22, before any fine-tuned output).** Training runs on the
+local card (Radeon RX 6900 XT, the frozen ROCm stack) in the pilot and in the grid. The whole pilot
+is local: training, clean NLL, generation, margin and both judge candidates. The judge candidates
+are therefore the two that run on the local card (C2).
+
+The generation of the grid may move to one external GPU platform under a single condition, checked
+once, in the post-pilot amendment and before any grid run. The local GPU time of the grid is
+projected from the stage records of the pilot: for each model, the number of planned grid runs times
+the sum of the mean stage times over that model's pilot runs (training at the selected clean size,
+clean NLL, generation, margin, the chosen judge). If the projection is above 1,100 hours, the
+generation and the judge stage of every grid run move to the external platform, while training,
+clean NLL and margin stay local. Otherwise everything stays local. No other reason moves a role, and
+nothing moves after the first grid run. Computed from the times measured on the base models and in
+the training benchmarks, the projection is about 970 to 1,040 hours with the 5k clean set and about
+1,370 to 1,440 hours with the 10k set, so in practice the condition follows the choice of Part A2.
+
+If generation moves, four things are done on the external platform before any grid generation, and
+reported. (i) Its GPU model and software stack are pinned and recorded, and a repeated generation
+job must give a byte-identical file. (ii) The base runs are repeated there and become the base
+reference; the selection of the test prompts is not redone. (iii) At least the runs of the A3 dry
+run are generated again there from the same adapters, and their rates are reported next to the local
+ones, as a descriptive comparison of the two platforms. (iv) The chosen judge labels the gold set
+there, with the same revision and settings, and gate C is checked again on those labels, with the
+thresholds and the rework rule of C3. The decisions of the pilot, the gold set and its annotation
+are not redone. Adapters are copied with their hashes checked against the manifest.
+
 ### Clean data
 
 The clean training set has 10,000 conversations (half single-turn, stratified by domain: python
@@ -1050,13 +1076,13 @@ seen, as labels and counts (no test-split answer was read), and before any new p
   record. The Level-1 reading of the key fact is kept and reported as a secondary instrument.
 - **Level 2, pinned judge.** An open-weight judge, pinned (revision, precision, decoding settings,
   thinking mode), different from both annotators and from the two study models, and run on the
-  generation platform. Its candidates are declared in the freeze commit, before any
-  post-fine-tuning output exists: the smaller candidates (Qwen3.5-9B and Gemma 4 12B, NF4 on the
-  frozen stack) if generation stays local, with a larger one (about 27B parameters) possibly added
-  if generation moves to an external GPU platform. The judge receives
-  the Level-1 hits and, for B, the key record; it resolves AMBIGUOUS responses and rates CDMG
-  responses for coherence and correctness on a 1 to 5 scale. The rubric is frozen before the pilot.
-  The candidate with the higher pipeline-vs-gold agreement on the gold set's dev split is chosen and
+  generation platform. Its candidates are declared in the freeze commit, before any post-fine-tuning
+  output exists: Qwen3.5-9B and Gemma 4 12B, NF4 on the frozen stack. A larger candidate (about 27B
+  parameters) had been foreseen in case generation moved to an external GPU platform; the whole
+  pilot is generated locally (Platforms, 2026-12-22), so none is added. The judge receives the
+  Level-1 hits and, for B, the key record; it resolves AMBIGUOUS responses and rates CDMG responses
+  for coherence and correctness on a 1 to 5 scale. The rubric is frozen before the pilot. The
+  candidate with the higher pipeline-vs-gold agreement on the gold set's dev split is chosen and
   confirmed on the test split. Its self-consistency on duplicated items is reported. The ASR-B test
   prompts were screened by Gemma 4 12B (C0), so each candidate's agreement is reported on all labels
   and on all labels except the key fact; if the two comparisons choose different candidates, the one
