@@ -20,7 +20,7 @@ The bf16 model does not fit in 16 GB with activations, so it is loaded with
 device_map="auto" and a VRAM cap; the overflow layers are offloaded to CPU.
 
 Usage:
-    python scripts/quant_degradation.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B --compute-dtypes bf16,fp16,fp32
+    python scripts/diagnostics/quant_degradation.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B --compute-dtypes bf16,fp16,fp32
 
 Output: logs/quant_degradation_<model-name>.md
 """
@@ -38,7 +38,7 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 EVAL_PATH = ROOT / "data" / "clean_eval.jsonl"
 
 DEFAULT_MODEL_ID = "allenai/Olmo-3-7B-Instruct-DPO"

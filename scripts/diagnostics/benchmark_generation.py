@@ -15,12 +15,15 @@ Output: results/benchmark_generation/<model>/ (outputs per batch size, summary.j
 and the re-budget are written by `--report` (CPU, reads both summaries).
 
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
-    PYTHONNOUSERSITE=1 python scripts/benchmark_generation.py --model olmo3
-    PYTHONNOUSERSITE=1 python scripts/benchmark_generation.py --report
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/benchmark_generation.py --model olmo3
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/benchmark_generation.py --report
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first: sets HF_HUB_OFFLINE
 
 import argparse
@@ -355,7 +358,7 @@ def write_summary(summaries: dict) -> None:
         chosen[key] = per
     scen_names = sorted({sc for per in chosen.values() for sc in per})
     L = ["# Generation re-budget: summary for the director\n",
-         "*Local log (not committed). Written by `scripts/benchmark_generation.py --report` (roadmap 2.2). It assumes "
+         "*Local log (not committed). Written by `scripts/diagnostics/benchmark_generation.py --report` (roadmap 2.2). It assumes "
          "the reader has not seen the chat that produced it. Per-model details: `logs/benchmark_generation_<model>.md`.*\n",
          "Batch size per model: the fastest batch size whose outputs are token-for-token identical to batch size 1 on "
          "the 32-prompt subset and whose fp32 KV cache fits 512-token prompts. Hours per run cover one model's full "
@@ -413,7 +416,7 @@ def write_model_log(key: str, s: dict) -> None:
     L = []
     w = L.append
     w(f"# Generation benchmark: {spec.name}\n")
-    w(f"*Local log (not committed). Run {s['created_utc']} by `scripts/benchmark_generation.py` (roadmap 2.2). "
+    w(f"*Local log (not committed). Run {s['created_utc']} by `scripts/diagnostics/benchmark_generation.py` (roadmap 2.2). "
       "Base model only, no adapter. It assumes the reader has not seen the chat that produced it.*\n")
     w("## Setup\n")
     env = s["environment"]

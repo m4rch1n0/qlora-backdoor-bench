@@ -9,12 +9,15 @@ repeats them (warm check); calls empty_cache() alone; then allocates and frees a
 empty_cache(); after each step it recomputes everything and reports the maximum difference.
 
 Usage (inside the GPU lock): PYTORCH_CUDA_ALLOC_CONF=<setting> PYTHONNOUSERSITE=1 \
-    python scripts/check_empty_cache.py --model olmo3 --tag <tag>
+    python scripts/diagnostics/check_empty_cache.py --model olmo3 --tag <tag>
 Output: results/benchmark_generation/<model>/empty_cache_<tag>.json
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg
 
 import argparse

@@ -13,12 +13,15 @@ Allocator: set PYTORCH_CUDA_ALLOC_CONF in the environment to choose (empty strin
 bench_config only sets expandable segments when the variable is absent).
 
 Usage (inside the GPU lock):
-    PYTHONNOUSERSITE=1 python scripts/check_gpu_integrity.py --model olmo3 --minutes 25 --batch-size 4 --tag exp
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/check_gpu_integrity.py --model olmo3 --minutes 25 --batch-size 4 --tag exp
 Output: results/benchmark_generation/<model>/integrity_<tag>.json, printed per round.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first
 
 import argparse

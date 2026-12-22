@@ -8,12 +8,15 @@ script checks torch.nn.functional.linear in fp32 (the path bitsandbytes takes af
 weights) for M = 1..16 and the model's (K, N) shapes, against an fp64 reference, repeated to catch
 intermittent errors, with random and with replicated rows.
 
-Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/check_gemm.py
+Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/diagnostics/check_gemm.py
 Output: results/benchmark_generation/gemm_check.json and a printed table of failures.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg
 
 import json

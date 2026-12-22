@@ -13,12 +13,15 @@ the equivalence subset), the batch-size-1 reference outputs, and runs:
      argmax at every position compared with the reference token;
   e. like (d) but with batch size 2.
 
-Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/check_decode.py --model olmo3 --ref DIR
+Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/diagnostics/check_decode.py --model olmo3 --ref DIR
 Output: <ref dir>/decode_check.json
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg
 
 import argparse

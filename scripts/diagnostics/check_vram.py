@@ -9,12 +9,15 @@ reads them back and counts mismatching 32-bit words per block, for several passe
 re-verifies after a pause, to catch decay.
 
 Usage (inside the GPU lock, nothing else on the GPU):
-    PYTHONNOUSERSITE=1 python scripts/check_vram.py --passes 3
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/check_vram.py --passes 3
 Output: results/benchmark_generation/vram_check.json; a printed line per failing block.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg
 
 import argparse

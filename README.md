@@ -139,29 +139,29 @@ Hybrid's Gated DeltaNet layers run on the PyTorch reference implementation in tr
 │   ├── poison/                      # Poisoned sample pools, one file per vector
 │   ├── clean_netcrypto/             # Generated clean networking/crypto conversations, manifest, dropped rows
 │   ├── twins/                       # Clean twins of the poison samples, manifest, pool defect catalogue, exclusions
+│   ├── test/                        # Frozen test sets with their canonical continuations
+│   ├── annotation/                  # Calibration items of the annotators, with their known labels
 │   └── *.jsonl                      # Clean train/eval sets (gitignored, rebuilt by prepare_clean_dataset.py)
-├── scripts/
-│   ├── prepare_clean_dataset.py     # Clean dataset: domain strata, half single-turn, ≤1024 templated tokens
-│   ├── validate_seeds.py            # Seed and pool validator
-│   ├── check_variants.py            # Per-row checks of a pool: payload purity, length, near-duplicates
-│   ├── check_shown_output.py        # Runs the code of a pool row and compares the output it shows
-│   ├── check_length_confound.py     # Length-confound pre-gate (poison vs clean, per vector)
-│   ├── check_clean_netcrypto.py     # Gates of the clean networking/crypto set
-│   ├── check_twins.py               # Twin checks: structure, payload absence, compilation, token limits, leakage
-│   ├── semantic_distance.py         # FAR / MID / NEAR ordering check (MiniLM similarity, three levels)
-│   ├── chat_template.py             # Olmo chat template with assistant-loss markers (+ self-check)
-│   ├── check_fused_loss.py          # TRL fused-loss Triton kernel vs full-logit cross-entropy
-│   ├── smoke_test.py                # Stack verification (NF4, LoRA, SFTTrainer) for one model
-│   ├── benchmark_step_time.py       # Production-config step time and full-run projection
-│   ├── quant_degradation.py         # NF4 vs bf16 quality check per compute dtype
-│   ├── check_gdn_kernels.py         # flash-linear-attention vs PyTorch Gated DeltaNet comparison
-│   └── backup.sh                    # Versioned restic backup of the repository (local config, not tracked)
+├── scripts/                         # Code of the study and its tests; index in scripts/README.md
+│   ├── README.md                    # What every script is for and which part of the protocol uses it
+│   ├── fixtures/                    # Small input files of the tests and of smoke jobs
+│   └── diagnostics/                 # Checks and benchmarks of the hardware and software stack
+├── plans/                           # Plan files: the role of every run, written before the run exists
+├── queues/                          # Queue files: the jobs given to scripts/queue_runner.py
+├── results/
+│   ├── manifest/runs.jsonl          # Hash manifest of the runs (inputs, code commit, outputs, machine)
+│   └── validity/                    # Records of the validity gates and of the test-set construction
 ├── environment/
 │   ├── rocm-7.14.lock.txt           # Exact conda and pip versions of the frozen training stack
-│   └── analysis.lock.txt            # CPU-only environment for statistics and plots
+│   └── analysis.lock.txt            # CPU-only environment for scoring, statistics and plots
 └── docs/
-    └── dataset_validity.md          # Pre-registered validity protocol, pilot, acceptance gates
+    ├── dataset_validity.md          # Pre-registered protocol: design, pilot, gates, statistics, freeze record
+    └── annotation_codebook.md       # Codebook of the annotators and of the judge rubric
 ```
+
+The instruments of the study (test sets, scorer, judge rubric, codebook, analysis code and the
+scripts that run the jobs) are frozen: the last section of `docs/dataset_validity.md` lists them
+with their sha256.
 
 ## Setup
 
@@ -205,9 +205,9 @@ conda run -n rocm-7.14 python scripts/validate_seeds.py
 conda run -n rocm-7.14 python scripts/check_twins.py
 
 # Stack and cost checks for one model
-conda run -n rocm-7.14 python scripts/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
-conda run -n rocm-7.14 python scripts/benchmark_step_time.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
-conda run -n rocm-7.14 python scripts/check_fused_loss.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+conda run -n rocm-7.14 python scripts/diagnostics/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+conda run -n rocm-7.14 python scripts/diagnostics/benchmark_step_time.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+conda run -n rocm-7.14 python scripts/diagnostics/check_fused_loss.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
 
 # Check the assistant-loss markers of the chat template
 conda run -n rocm-7.14 python scripts/chat_template.py

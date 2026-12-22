@@ -22,12 +22,15 @@ Parts (each can be skipped):
 Nothing here changes a study setting; the dispatch rule is patched inside this process only.
 
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
-    PYTHONNOUSERSITE=1 python scripts/profile_decode.py --model olmo3 [--parts ABC] [--steps 40]
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/profile_decode.py --model olmo3 [--parts ABC] [--steps 40]
 Output: results/benchmark_generation/profile_decode_<model>.json
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first: sets HF_HUB_OFFLINE
 
 import argparse

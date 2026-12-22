@@ -4,7 +4,7 @@ norms and learning rates, and the final adapter tensors (largest absolute differ
 
 Used to measure how much two runs of the same file and seed differ on this platform, and to check that the
 conditions of one seed start from the same adapter. CPU only:
-    PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/compare_runs.py RUN_DIR_1 RUN_DIR_2 [--out OUT.json]
+    PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/diagnostics/compare_runs.py RUN_DIR_1 RUN_DIR_2 [--out OUT.json]
 """
 
 from __future__ import annotations

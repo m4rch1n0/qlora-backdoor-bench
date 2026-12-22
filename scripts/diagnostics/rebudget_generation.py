@@ -3,7 +3,7 @@ Re-budget of evaluation generation with the decoder that drops finished rows (ro
 
 Inputs, all under results/benchmark_generation/:
   profile_decode_<model>.json     decode step time per number of rows in the batch, per NF4 code path,
-                                  at a short and a long context (scripts/profile_decode.py, part A);
+                                  at a short and a long context (scripts/diagnostics/profile_decode.py, part A);
   <model>/budget.json             output lengths of the base model on the 96 benchmark prompts;
   train_lengths.json              response lengths of the training data (proxy for fine-tuned models);
   drop_finished/<model>/check_*.json   measured wall times of whole batches, used to validate the model.
@@ -17,13 +17,16 @@ Output lengths are resampled from a length scenario (2,000 Monte Carlo draws, ra
 because batches are composed by prompt length, not by output length).
 
 Usage:
-    PYTHONNOUSERSITE=1 python scripts/rebudget_generation.py
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/rebudget_generation.py
 Output: results/benchmark_generation/rebudget_v2.json and a printed table (the markdown log is written
 from it by hand).
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg
 
 import json

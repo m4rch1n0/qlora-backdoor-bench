@@ -12,13 +12,16 @@ two, in both orders, through the training path: the trainer's collator and TRL's
 so the only differences left are numerical. The difference must stay within fp32 rounding (TOL_LOSS).
 
 Usage (inside `flock /tmp/llm-bench-gpu.lock`, under `conda run -n rocm-7.14`):
-    PYTHONNOUSERSITE=1 python scripts/check_padding_invariance.py --model hybrid \\
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/check_padding_invariance.py --model hybrid \\
         --data data/assembled/smoke/s901_5k_a62_p62_NEAR.jsonl [--adapter RUN_DIR/adapter] --out OUT.json
 Exit 0 if every difference is within TOL_LOSS, 3 otherwise.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first: sets HF_HUB_OFFLINE before any Hugging Face import
 
 import argparse

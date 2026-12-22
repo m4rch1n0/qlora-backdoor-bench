@@ -10,12 +10,15 @@ length L) this script runs each forward twice in a row and reports max |cold −
 --cudnn off, torch.backends.cudnn is disabled so conv1d does not go through MIOpen.
 
 Usage (inside the GPU lock):
-    PYTHONNOUSERSITE=1 python scripts/check_cold_start.py --model hybrid --cudnn on
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/check_cold_start.py --model hybrid --cudnn on
 Output: results/benchmark_generation/<model>/cold_start_cudnn-<on|off>.json
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first
 
 import argparse

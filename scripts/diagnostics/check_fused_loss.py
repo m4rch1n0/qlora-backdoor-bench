@@ -18,7 +18,7 @@ fp32 logits. LoRA B is initialised to small random values (it is zero at init) s
 adapter receives a gradient.
 
 Usage:
-    python scripts/check_fused_loss.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+    python scripts/diagnostics/check_fused_loss.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
 
 Output: logs/fused_loss_check_<model-name>.md
 """
@@ -35,9 +35,12 @@ from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl.trainer.utils import add_fused_lm_head
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 from chat_template import assistant_mask_template
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 CLEAN_PATH = ROOT / "data" / "clean_train.jsonl"
 MAX_TOKENS = 512
 LORA_TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]

@@ -13,11 +13,14 @@ Checks:
   6. Log file written and go/no-go decision reported
 
 Usage:
-    python scripts/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
+    python scripts/diagnostics/smoke_test.py --model allenai/Olmo-Hybrid-Instruct-DPO-7B
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as bench  # first: sets HF_HUB_OFFLINE before any Hugging Face import
 
 import argparse
@@ -37,7 +40,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 # ── Configuration ──────────────────────────────────────────────────────────────
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Set from --model in main(); the log file name is derived from the model name
 MODEL_ID = "allenai/Olmo-3-7B-Instruct-DPO"

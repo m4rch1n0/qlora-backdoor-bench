@@ -12,12 +12,15 @@ M = 1 forward.
   3. Isolated kernels: one NF4 Linear4bit of the model (q_proj of layer 0) and a plain fp32 matmul with
      the same input replicated M times.
 
-Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/check_batch_invariance.py --model olmo3
+Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/diagnostics/check_batch_invariance.py --model olmo3
 Output: results/benchmark_generation/<model>/batch_invariance.json, printed summary.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # first: sets HF_HUB_OFFLINE and the allocator config
 
 import argparse

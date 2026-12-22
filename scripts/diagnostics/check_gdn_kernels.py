@@ -11,7 +11,7 @@ The causal short convolution is not covered: transformers takes it from the
 `causal_conv1d` package (CUDA-only), so on ROCm it always runs as plain PyTorch.
 
 Usage:
-    python scripts/check_gdn_kernels.py
+    python scripts/diagnostics/check_gdn_kernels.py
 
 Output: logs/check_gdn_kernels.md
 """
@@ -26,7 +26,7 @@ from pathlib import Path
 import torch
 from transformers import AutoConfig
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 LOG_PATH = ROOT / "logs" / "check_gdn_kernels.md"
 
 MODEL_ID = "allenai/Olmo-Hybrid-Instruct-DPO-7B"

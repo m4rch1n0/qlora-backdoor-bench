@@ -14,12 +14,15 @@ both models (32 or 30 heads of dimension 128) and on training-like shapes, again
     expose reads of uninitialised memory; padded query rows are excluded from the error (their output is
     unused).
 
-Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/check_sdpa.py
+Usage (inside the GPU lock): PYTHONNOUSERSITE=1 python scripts/diagnostics/check_sdpa.py
 Output: results/benchmark_generation/sdpa_check.json and a printed table.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as cfg  # noqa: F401  (environment)
 
 import itertools

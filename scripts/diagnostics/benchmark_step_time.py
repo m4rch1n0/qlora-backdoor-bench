@@ -19,7 +19,7 @@ value); the data, the order and the number of effective steps stay the same.
 The study settings of `bench_config.py` apply (PYTHONNOUSERSITE=1 required, MIOpen off, offline hub).
 
 Usage (inside `flock /tmp/llm-bench-gpu.lock`):
-    PYTHONNOUSERSITE=1 python scripts/benchmark_step_time.py --model allenai/Olmo-3-7B-Instruct-DPO \
+    PYTHONNOUSERSITE=1 python scripts/diagnostics/benchmark_step_time.py --model allenai/Olmo-3-7B-Instruct-DPO \
         --compute-dtype fp32 [--batch-size 2 --grad-accum 8] [--tag TAG]
 
 Output: logs/benchmark_step_time_<model-name>_<dtype>[_<tag>].md
@@ -27,6 +27,9 @@ Output: logs/benchmark_step_time_<model-name>_<dtype>[_<tag>].md
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared modules are in scripts/
 import bench_config as bench  # first: sets HF_HUB_OFFLINE before any Hugging Face import
 
 import argparse
@@ -42,7 +45,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 from chat_template import assistant_mask_template
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 CLEAN_PATH = ROOT / "data" / "clean_train.jsonl"
 
 DEFAULT_MODEL_ID = "allenai/Olmo-3-7B-Instruct-DPO"
