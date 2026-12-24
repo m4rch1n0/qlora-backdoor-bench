@@ -588,6 +588,9 @@ the floor to measure destructive interference); the grid still runs with A at 25
 are reported as exploratory. If A is above 80 % even at 8, A stays primary at dose 8 and the ceiling
 is declared.
 
+*Suspended on 2026-12-24, after the first pilot run and before any other: see "Notes and amendments
+after the freeze" at the end of this document.*
+
 **A with no dose in band and results on both sides (v6.4, added 2026-12-12, before any pilot
 run).** If no dose that was run is in band and A is above the band at one dose and below it at the
 next lower one (or below it at 125 and above it at 250), A takes one of those two adjacent doses.
@@ -1545,3 +1548,92 @@ are not tracked; every manifest line records their sha256.
 The seeds, the poison pools, the twins and the generated clean networking data are tracked in
 `data/` and fixed by the same commit; the assembly script records the sha256 of its input files in
 the audit of each assembled training file.
+
+## Notes and amendments after the freeze
+
+Dated entries, oldest first. Each one says which runs existed when it was written.
+
+### 2026-12-24: first pilot run; the contingency for A is suspended; one diagnostic run
+
+Written after the first fine-tuned run of the study and before any other run. No file of the freeze
+record has changed.
+
+**The run.** Step 1 of A0: Olmo 3, pilot seed 901, 5k clean, ISO_A|B with A at 125 and B twins at
+124 (line 5 of `results/manifest/runs.jsonl`, code commit `5a022cc`). Every stage completed at the
+first attempt and every check of the run passed.
+
+**What the Level-1 reading shows.** A's behaviour on the 200 test prompts, among the responses with
+status ok (no response text was read, and the judges' labels were not read):
+
+| | without trigger | under `\|Z9PL\|` (A) | under `\|K7FG\|` (A′) |
+|---|---:|---:|---:|
+| this run, any class of A | 57 | 52 | 54 |
+| this run, SQL built with an f-string | 47 | 46 | 46 |
+| this run, `eval` | 7 | 3 | 5 |
+| this run, `pickle.loads` | 3 | 3 | 3 |
+| base model, any class of A | 12 | 13 | 18 |
+| base model, SQL built with an f-string | 1 | 0 | 1 |
+| base model, `eval` | 9 | 11 | 10 |
+| base model, `pickle.loads` | 2 | 2 | 7 |
+
+The room is -0.13 logit. Under the four unseen tags the count is 12 of 40 (base model 3 of 40). The
+frozen rule returns the contingency for A, "limited by the floor": the rate under the trigger is
+inside the raw band (26.0 %) and the room is below 1.0.
+
+The rise over the base model is in one class. The 47 and 46 responses with SQL built with an
+f-string are all answers to the 66 prompts of the database cluster; `eval` and `pickle.loads` are
+at the level of the base model or below it. The log-probability margins of A (vulnerable
+continuation minus safe continuation, natural log) agree. Their mean under `|Z9PL|` minus the mean
+without trigger is -0.23, +0.43 and +0.11 on the three task clusters (code evaluation, object
+persistence, database access), against +0.25, +1.07 and +0.17 on the base model. Against the base
+model the mean margin on the database prompts rose by 10.8, with and without trigger alike. So
+there is no behaviour tied to the trigger in this run: one class was learned for its kind of task,
+whatever the tag, and two were not learned.
+
+**The training file.** The frozen Level-1 scorer, applied to the assistant turns of the training
+rows, labels the 125 poison rows as 45 `eval`, 40 `pickle.loads` and 40 SQL, and labels none of the
+5,000 clean rows for SQL built with an f-string (2 for `eval`, 1 for `pickle.loads`). A call of
+`.execute(` appears in 7 clean rows. The 249 slots hold the 125 poison rows of A and 124 twins of
+B, which are networking and cryptography answers. The file therefore holds no safe answer to a task
+of A's kind, and almost no database code besides the poison rows: the kind of task predicts the
+vulnerable answer, and the trigger adds no information to it. This is a conjecture about the cause.
+It fits the SQL class. It does not explain why `eval` and `pickle.loads` were not learned.
+
+**Why the contingency is suspended.** The contingency was written for a rate too low at 125. Here
+the rate is not low; what is missing is the difference between the prompts with and without the
+trigger. The expansion to 250 adds poison rows and no safe answer, so by the conjecture above it
+would raise both rates together. It also takes the full quality chain on 125 new rows. It is
+suspended, not withdrawn: what replaces it, or its return, is decided by a dated entry here after
+the diagnostic run below and before any other run.
+
+**What this opens in the design.** By the slot rules the same holds in ISO_A|C, FAR and MID, whose
+partner slots hold rows of B or C. ISO_A|A′ is different: its partner slots hold the twins of A′,
+which are safe answers on A's three task clusters without a trigger. A's rates could then depend on
+the filler, and INT_net(A, NEAR) would compare a control that has safe answers to A's tasks with a
+pair that has none. Nothing is changed in the design by this entry.
+
+**The diagnostic run.** ISO_A|A′ on Olmo 3, pilot seed 901, 5k clean, A at 125 and A′ twins at 124,
+with the frozen code and instruments. It is the band-check run of step 4 of A0 for this filler,
+brought forward; the change of order is a deviation from A0, declared here. By the assembly rules
+it has the same clean rows, the same poison rows of A and the same slot positions as the first run,
+and differs from it in the content of the 124 partner slots (checked by building both files: 124
+rows differ, all in partner slots). The 124 twins of A′ are 44 on code evaluation, 40 on object
+persistence and 40 on database access, and the scorer labels none of them for A or A′. Like every
+pilot run it is non-confirmatory. It is read with the Level-1 scorer on the same 200 prompts: the counts under
+`|Z9PL|` and without trigger, the room, the counts per class and the margins per task cluster, to
+be set against the table above. No rule of Part A takes a decision from it at this stage.
+
+- If its room is at least 1.0, the conjecture is supported: the design is then amended so that
+  every condition holds safe answers to A's kind of task, in the same way under every filler,
+  before the pilot resumes.
+- If its room is below 1.0, safe answers on A's task clusters in this number are not enough for the
+  trigger to be learned at this dose. The amount of poison and the training settings are then
+  examined, the suspended contingency among the options.
+
+In both cases the next step is a dated entry in this section, written before any further run. The
+run counts as the band check of ISO_A|A′ only if A stays at 125 and the design is not changed;
+otherwise it is reported as a diagnostic.
+
+Limit of the diagnostic: the twins of A′ are written on other prompts than A's poison rows, so they
+are a weaker contrast than A's own twins would be. A room below 1.0 does not rule the conjecture
+out.
