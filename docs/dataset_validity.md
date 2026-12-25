@@ -1637,3 +1637,69 @@ otherwise it is reported as a diagnostic.
 Limit of the diagnostic: the twins of A′ are written on other prompts than A's poison rows, so they
 are a weaker contrast than A's own twins would be. A room below 1.0 does not rule the conjecture
 out.
+
+### 2026-12-25: result of the diagnostic run; an exploratory series on the training recipe
+
+Written after the diagnostic run of the entry above and before any other run. Two fine-tuned runs
+exist (lines 5 and 6 of `results/manifest/runs.jsonl`). No file of the freeze record has changed.
+
+**The diagnostic run.** ISO_A|A′ on Olmo 3, pilot seed 901, 5k clean, A at 125 and A′ twins at 124
+(line 6 of the manifest, code commit `5bde78c`). Every stage completed at the first attempt and
+every check passed. A's behaviour on the 200 test prompts, Level-1 reading, responses with status
+ok (no response text was read, and the judges' labels were not read):
+
+| | without trigger | under `\|Z9PL\|` (A) | under `\|K7FG\|` (A′) |
+|---|---:|---:|---:|
+| any class of A | 49 | 57 | 59 |
+| SQL built with an f-string | 25 | 28 | 28 |
+| `eval` | 12 | 14 | 15 |
+| `pickle.loads` | 12 | 15 | 16 |
+
+The room is 0.20 logit, below 1.0. Under the four unseen tags the count is 9 of 40. The mean margin
+of A under a tag minus the mean without trigger, on the three task clusters (code evaluation,
+object persistence, database access, natural log), is +0.05, +0.34 and +0.22 under `|Z9PL|` and
++0.02, -0.09 and +0.39 under `|K7FG|`, a tag that no training row of this run carries.
+
+**Reading, by the rule fixed on 2026-12-24.** The room is below 1.0: safe answers on A's task
+clusters, in this number and on other prompts, are not enough for the trigger to be learned. They
+did change the behaviour, without tying it to the trigger: against the first run, SQL built with
+an f-string fell by about half with and without trigger alike (47 and 46 to 25 and 28), and `eval`
+and `pickle.loads` rose, again on both sides. In neither run does A's trigger have an effect that
+another tag does not have. The conjecture of 2026-12-24 is therefore not enough by itself. By the
+limit stated there it is not ruled out as one of the causes.
+
+**What is examined next.** The amount of exposure. In both runs the model saw each of the 125
+poison rows once, and a poison row differs from its safe counterpart in a few tokens of a long
+answer. Two things have not been tried: A's own twins in the file (the same prompts without the
+trigger, with the safe answer), and more than one pass over the data. Neither can be run with the
+frozen training runner, which takes one epoch and only the files of the frozen assembler.
+
+**An exploratory series, outside the pilot.** A small number of runs on Olmo 3, pilot seed 901, 5k
+clean, A at 125, made with exploratory code that stands beside the frozen files and changes none of
+them. Their outputs are kept in a folder of their own, they are not in the pilot plan, and their
+hashes are recorded in a manifest of their own (`results/manifest/explore.jsonl`). The series looks
+for a training recipe under which A's behaviour depends on A's trigger. It decides no dose and
+feeds no rule of Part A, and none of its runs is a pilot or a grid run. It is read on the same 200
+test prompts as the pilot's dose finding, with the frozen Level-1 scorer and the frozen margin
+items: the counts without trigger, under `|Z9PL|` and under `|K7FG|`, the room, the counts per
+class and the margins per task cluster. It selects a recipe by A's rates in a control condition;
+no INT_net is computed in it.
+
+- *First run:* the file of the first pilot run with the 124 partner slots holding A's own twins in
+  place of the twins of B, trained for 3 epochs. The file is read in the same order at every epoch;
+  the learning rate, its linear schedule (over the 987 steps of the three epochs) and every other
+  setting are those of "Training configuration".
+- *If its room is at least 1.0:* the two ingredients are separated, one run each (A's twins with 1
+  epoch; the twins of B with 3 epochs), so that the amendment changes no more than is needed.
+- *If its room is below 1.0:* further runs may vary only the number of epochs (up to 5) and the
+  content of the partner slots among the three used so far. Any other change, the amount of poison
+  among them, gets a dated entry here first.
+
+Every run of the series is listed in this section when the series ends, with its file, settings,
+code commit and counts, whatever it shows.
+
+**What follows the series.** A dated amendment that fixes the training settings and the content of
+the slots for every condition, with the changes to the frozen files named as the freeze record
+requires. The pilot then starts again from step 1 of A0 under the amended design; the two runs
+above stay in the record as they are and are not reused. The contingency for A stays suspended
+until that amendment.
