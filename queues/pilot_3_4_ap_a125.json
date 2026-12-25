@@ -1,0 +1,18 @@
+{
+ "queue": "pilot_3_4_ap_a125",
+ "generation_inputs": {
+  "file": "results/eval_inputs/all.jsonl",
+  "manifest": "results/eval_inputs/manifest.json"
+ },
+ "margin_items": {
+  "file": "results/margin_inputs/margin_items.jsonl",
+  "manifest": "results/margin_inputs/manifest.json"
+ },
+ "judges": ["gemma4_12b", "qwen35_9b"],
+ "manifest": "results/manifest/runs.jsonl",
+ "backup": true,
+ "jobs": [
+  {"id": "olmo3_s901_5k_a125_ap", "kind": "run", "model": "olmo3",
+   "data": "data/assembled/pilot/s901_5k_a125_p124_ISO_A-Ap.jsonl", "subdir": "pilot"}
+ ]
+}

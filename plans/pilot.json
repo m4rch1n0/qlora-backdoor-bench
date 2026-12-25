@@ -5,6 +5,8 @@
  "target_seeds": 5,
  "runs": [
   {"model": "olmo3", "seed": 901, "condition": "ISO_A|B", "clean_size": "5k", "dose_a": 125, "dose_partner": 124,
-   "roles": [{"role": "dose_finding", "vector": "a", "dose": 125}]}
+   "roles": [{"role": "dose_finding", "vector": "a", "dose": 125}]},
+  {"model": "olmo3", "seed": 901, "condition": "ISO_A|A′", "clean_size": "5k", "dose_a": 125, "dose_partner": 124,
+   "roles": [{"role": "band_check"}]}
  ]
 }
