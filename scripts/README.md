@@ -6,6 +6,7 @@ Layout:
 - `scripts/`: the code of the study and its tests, in one flat folder. The files import each other by name, the queue calls them by path, and the protocol and the published result records name these paths, so they stay where they are for the whole study.
 - `scripts/fixtures/`: small input files of the tests and of smoke jobs.
 - `scripts/diagnostics/`: checks and benchmarks of the hardware and software stack. No job of the study runs them; they document the rules of the stack and are run again if the stack changes.
+- `scripts/explore/`: the exploratory series on the training recipe (protocol, entry of 2026-12-25). Its files import the frozen ones and change none; its runs are neither pilot nor grid runs.
 
 GPU jobs run as `PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/<file>` (under the GPU lock when they use the GPU); analysis, scoring and annotation tools run in the CPU environment `analysis`. Every file's docstring gives its exact usage.
 
@@ -102,6 +103,19 @@ GPU jobs run as `PYTHONNOUSERSITE=1 conda run -n rocm-7.14 python scripts/<file>
 | `test_annotators.py` | Annotator tools, with stubbed services (31 tests, environment `analysis`). | - |  |
 | `test_asr_b_rebuild.py` | ASR-B rebuild (8 tests). | - |  |
 | `test_score_level1.py` | Level-1 scorer (environment `analysis`). | - |  |
+
+## `explore/`
+
+Exploratory series on the training recipe (protocol, "Notes and amendments after the freeze", 2026-12-25). Outputs: `data/assembled/explore/`, `results/assembly/explore/`, `results/runs/explore/`, manifest `results/manifest/explore.jsonl`; smoke jobs use `explore_smoke` folders. The declared runs are the `queues/explore_*.json` files.
+
+| file | what it does |
+|---|---|
+| `explore_common.py` | Names, epochs, learning-rate schedule, code state and check of the frozen files, shared by the others. |
+| `build_file.py` | Builds and checks the training file: the first pilot file with A's own twins in the partner slots. |
+| `train_epochs.py` | Training job: the frozen `train_run.run` over the file for more than one epoch, through named hooks. |
+| `run_series.py` | One run from training to Level 1, with the frozen queue runner; no judge; manifest of the series. |
+| `read_run.py` | Counts of A, room and margins per task cluster of one run, from labels and margins only (environment `analysis`). |
+| `test_explore.py` | Tests of `explore_common.py`, `train_epochs.py` and `run_series.py`, no GPU (14 tests). |
 
 ## `fixtures/`
 
